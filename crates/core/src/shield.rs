@@ -397,7 +397,7 @@ mod tests {
         for ok in [
             "https://www.rudaw.net/sorani/live-tv",
             "https://imn.iq/ku/channels/iraqi-sports",
-            "https://kurdbin.kurdsat.tv/lives",
+            "https://www.kurdsat.tv/ckb/watch-live",
         ] {
             assert_eq!(again.check(ok, ok, "script"), Verdict::Allow, "{ok}");
         }

@@ -8,15 +8,16 @@ import type { Site } from './types';
 export const live: Site[] = [
   { title: 'ڕووداو', url: 'https://www.rudaw.net/sorani/live-tv' },
   { title: 'کوردستان ٢٤', url: 'https://www.kurdistan24.net/ckb/live' },
-  { title: 'کوردسات', url: 'https://kurdbin.kurdsat.tv/lives' },
+  { title: 'کوردسات', url: 'https://www.kurdsat.tv/ckb/watch-live' },
   { title: 'کەناڵ ٨', url: 'https://www.channel8.com/kurdish/live' },
   { title: 'ئاڤا', url: 'https://ava.news/livewatch' },
-  { title: 'NRT', url: 'https://www.nrttv.com/kurd' },
+  { title: 'کوردستان تیڤی', url: 'https://www.kurdistantv.net/ku/live' },
+  { title: 'وار', url: 'https://www.waarmedia.com/live-streaming' },
 ];
 
 export const sport: Site[] = [
   { title: 'عێراقیە وەرزش', url: 'https://imn.iq/ku/channels/iraqi-sports' },
-  { title: 'ئەلڕابیعە', url: 'https://alrabiaa.tv/live/alrabiaa_live' },
+  { title: 'ئەلڕابیعە', url: 'https://alrabiaa.tv/live' },
   { title: 'TOD (beIN)', url: 'https://www.tod.tv' },
 ];
 
