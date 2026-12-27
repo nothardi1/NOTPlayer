@@ -12,6 +12,9 @@ on:
       what:
         description: Leave empty for the full check, or sites, or update
         default: ''
+      sites:
+        description: For sites, other addresses to open, with spaces between
+        default: ''
       only:
         description: windows, android or both
         default: both
@@ -24,7 +27,7 @@ jobs:
   windows:
     if: inputs.only != 'android'
     runs-on: windows-latest
-    env: { PYTHONUTF8: 1 }
+    env: { PYTHONUTF8: 1, SITES: "${{ inputs.sites }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

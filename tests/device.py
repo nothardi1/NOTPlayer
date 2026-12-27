@@ -6,7 +6,7 @@ pop-ups stopped, full screen, and that web pages cannot reach the app.
 
     python tests/device.py windows|android
 """
-import base64, functools, http.server, io, json, pathlib, subprocess, sys, threading, time, urllib.request
+import base64, functools, http.server, io, json, os, pathlib, re, subprocess, sys, threading, time, urllib.request
 import websocket
 
 system = sys.argv[1]
@@ -143,16 +143,16 @@ def real_sites():
     """Opens real pages and reports pictures and icon fonts that did not load."""
     global app
     app = page('tauri.localhost', 60); wait(lambda: call('shield_status')['ok']['rulesReady'], 90); time.sleep(6); picture('home')
-    for name, url in {'rudaw': 'https://www.rudaw.net/sorani/live-tv', 'kurdistan24': 'https://www.kurdistan24.net/ckb/live', 'channel8': 'https://www.channel8.com/kurdish/live',
-                      'ava': 'https://ava.news/livewatch', 'nrt': 'https://www.nrttv.com/kurd', 'kurdbin': 'https://kurdbin.kurdsat.tv/5', 'kurdsat': 'https://kurdbin.kurdsat.tv/lives',
-                      'iraqiya': 'https://imn.iq/ku/channels/iraqi-sports', 'rabiaa': 'https://alrabiaa.tv/live/alrabiaa_live', 'tod': 'https://www.tod.tv', '1001': 'https://1001.tv',
-                      'archive': 'https://archive.org/details/feature_films', 'youtube': 'https://www.youtube.com'}.items():
+    # The list the app itself uses, or the addresses in the SITES variable.
+    chosen = os.environ.get('SITES', '').split() or re.findall(r"url: '(https[^']+)'", (site.parents[1] / 'ui/src/lib/sites.ts').read_text('utf-8'))
+    for url in dict.fromkeys(chosen):
+        name = re.sub(r'\W+', '-', url.split('/', 2)[2].removeprefix('www.'))[:28].strip('-')
         try:
             go(url); time.sleep(11)
             seen = page(url.split('/')[2].removeprefix('www.'), 5)
             r = seen.js("""(()=>{const im=[...document.images];return {title:document.title.slice(0,60),images:im.length,
               broken:im.filter(i=>i.complete&&!i.naturalWidth&&i.currentSrc).map(i=>i.currentSrc.slice(0,140)).slice(0,6),
-              fonts:[...document.fonts].filter(f=>f.status==='error').map(f=>f.family).slice(0,5),video:document.querySelectorAll('video').length,frames:document.querySelectorAll('iframe').length,text:document.body.innerText.length}})()""")
+              fonts:[...document.fonts].filter(f=>f.status==='error').map(f=>f.family).slice(0,5),video:document.querySelectorAll('video').length,frames:document.querySelectorAll('iframe').length,live:[...new Set([...document.links].map(a=>a.href).filter(h=>/live|stream|direct|بث/i.test(decodeURI(h))))].slice(0,5),text:document.body.innerText.length}})()""")
             print('SITE', name, json.dumps(r, ensure_ascii=False), '| blocked:', call('shield_status')['ok']['blocked'], flush=True); picture('site-' + name)
         except Exception as e: print('SITE', name, 'did not open:', str(e)[:200], flush=True)
 def update():
