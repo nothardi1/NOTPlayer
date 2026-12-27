@@ -8,7 +8,7 @@ fn main() {
         "browser_status", "browser_track", "browser_show",
         "subs_parse", "subs_save", "subs_search", "subs_download",
         "translate_start", "translate_cancel",
-        "offline_status", "offline_download", "offline_remove", "key_page",
+        "offline_status", "offline_download", "offline_remove", "key_page", "sites_list",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("tauri build");
 }

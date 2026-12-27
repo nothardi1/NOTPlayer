@@ -100,6 +100,8 @@ def tests():
     check('interface loads', wait(lambda: app.js("document.querySelectorAll('.home .tile').length >= 9")))
     print('     engine:', app.js('navigator.userAgent')); print('     window:', app.js('[innerWidth,innerHeight,devicePixelRatio].join(" x ")'), '| bars:', app.js("getComputedStyle(document.documentElement).getPropertyValue('--safe-top')"))
     info = call('app_info'); check('commands answer', info.get('ok', {}).get('platform') == system, info); print('     info:', info)
+    fresh = call('sites_list', '{"fresh":true}'); check('the list of sites loads online', fresh.get('ok') and len(fresh['ok']['sections']) > 0, fresh)
+    shown = wait(lambda: app.js("[...document.querySelectorAll('.home h2')].map(e=>e.innerText)"), 5); check('and is what the home screen shows', all(s['title'] in shown for s in (fresh.get('ok') or {}).get('sections', [])), shown)
     check('Rabar_021 is used', app.js("document.fonts.load('16px Rabar_021','ئەڵڕ').then(f=>f.length>0)"))
     picture('home')
     # Without a key the panel must ask for one, and Google's answer about a wrong one must be shown.
@@ -157,7 +159,7 @@ def real_sites():
     global app
     app = page('tauri.localhost', 60); wait(lambda: call('shield_status')['ok']['rulesReady'], 90); time.sleep(6); picture('home')
     # The list the app itself uses, or the addresses in the SITES variable.
-    chosen = os.environ.get('SITES', '').split() or re.findall(r"url: '(https[^']+)'", (site.parents[1] / 'ui/src/lib/sites.ts').read_text('utf-8'))
+    chosen = os.environ.get('SITES', '').split() or [s['url'] for g in json.loads((site.parents[1] / 'data/sites.json').read_text('utf-8'))['sections'] for s in g['sites']]
     for url in dict.fromkeys(chosen):
         name = re.sub(r'\W+', '-', url.split('/', 2)[2].removeprefix('www.'))[:28].strip('-')
         try:

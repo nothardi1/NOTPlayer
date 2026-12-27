@@ -31,6 +31,7 @@
     "allow-offline-status",
     "allow-offline-download",
     "allow-offline-remove",
-    "allow-key-page"
+    "allow-key-page",
+    "allow-sites-list"
   ]
 }

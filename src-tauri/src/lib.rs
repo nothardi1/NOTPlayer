@@ -13,6 +13,7 @@ mod webview2;
 use notplayer_core::{
     icons, opensubs,
     shield::{self, Shield},
+    sites,
     subs::{self, Cue},
     translate::{self, OnLine, Online, Translator},
     update,
@@ -122,6 +123,16 @@ fn shield_update(app: State<App>) -> Reply<shield::Status> {
 #[tauri::command(async)]
 fn site_icon(app: State<App>, url: String) -> Option<String> {
     icons::icon(&url, &app.cache_dir.join("icons"))
+}
+
+/// The home screen's sites: the copy on this device, or the current list.
+#[tauri::command(async)]
+fn sites_list(app: State<App>, fresh: bool) -> Reply<Option<sites::List>> {
+    let file = app.cache_dir.join("sites.json");
+    if fresh {
+        return Ok(Some(sites::load(sites::LIST, &file)?));
+    }
+    Ok(sites::saved(&file))
 }
 
 // ------------------------------------------------------------------- updates
@@ -425,7 +436,7 @@ pub fn run() {
             browser_status, browser_track, browser_show,
             subs_parse, subs_save, subs_search, subs_download,
             translate_start, translate_cancel,
-            offline_status, offline_download, offline_remove, key_page,
+            offline_status, offline_download, offline_remove, key_page, sites_list,
         ])
         .run(tauri::generate_context!())
         .expect("NOTPlayer could not start");

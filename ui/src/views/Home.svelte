@@ -5,7 +5,7 @@
   import Tile from '../parts/Tile.svelte';
   import Update from '../parts/Update.svelte';
   import { lookOf } from '../lib/icons.svelte';
-  import { hostOf, kurdish, toUrl, world } from '../lib/sites';
+  import { hostOf, toUrl } from '../lib/sites';
   import { app } from '../lib/state.svelte';
 
   let query = $state('');
@@ -53,26 +53,24 @@
     </div>
   </section>
 
-  <section>
-    <h2>فیلم و زنجیرەی کوردی</h2>
-    <div class="tiles">
-      {#each kurdish.leads as k (k.url)}
-        <article style:--tint={lookOf(k.url).tint}>
-          <button class="lead" onclick={() => open(k.url)}>
-            <SiteIcon url={k.url} name={k.title} size={64} />
-            <span><b>{k.title}</b><small>{k.about}</small></span>
-          </button>
-          <div class="parts">{#each k.parts as p (p.title)}<button onclick={() => open(p.url)}>{p.title}</button>{/each}</div>
-        </article>
-      {/each}
-      {#each kurdish.more as f (f.url)}<Tile site={f} onopen={open} />{/each}
-    </div>
-  </section>
-
-  <section>
-    <h2>فیلم و زنجیرەی جیهانی</h2>
-    <div class="tiles">{#each world as f (f.url)}<Tile site={f} onopen={open} />{/each}</div>
-  </section>
+  {#each app.sections as section, n (n + section.title)}
+    <section>
+      <h2>{section.title}</h2>
+      <div class="tiles">
+        {#each section.sites as k, i (i + k.url)}
+          {#if k.about || k.parts?.length}
+            <article style:--tint={lookOf(k.url).tint}>
+              <button class="lead" onclick={() => open(k.url)}>
+                <SiteIcon url={k.url} name={k.title} size={64} />
+                <span><b dir="auto">{k.title}</b>{#if k.about}<small dir="auto">{k.about}</small>{/if}</span>
+              </button>
+              {#if k.parts?.length}<div class="parts">{#each k.parts as p, n (n)}<button onclick={() => open(p.url)}>{p.title}</button>{/each}</div>{/if}
+            </article>
+          {:else}<Tile site={k} onopen={open} />{/if}
+        {/each}
+      </div>
+    </section>
+  {/each}
 
   {#if s.recent.length}
     <section>

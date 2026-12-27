@@ -52,6 +52,8 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={'width': 1280, 'height': 800})
     pg.goto('http://localhost:4173/'); pg.evaluate("sessionStorage.setItem('demo-update', '1')"); pg.reload(); pg.wait_for_selector('.home aside'); pg.screenshot(path=str(out / 'update.png'))
     pg.click('.home aside .main'); pg.wait_for_timeout(500); check('update shows its progress', '%' in pg.inner_text('.home aside')); pg.wait_for_timeout(1200); check('and then installs', 'دادەمەزرێت' in pg.inner_text('.home aside'), pg.inner_text('.home aside'))
+    pg.goto('http://localhost:4173/'); pg.evaluate("sessionStorage.setItem('demo-sites', JSON.stringify({sections:[{title:'بەشی نوێ',sites:[{title:'ماڵپەڕی نوێ',url:'https://new.example/'},{title:'پان',url:'https://wide.example/',about:'وەسف'}]}]}))"); pg.reload(); pg.wait_for_selector('.home article')
+    check('the home screen follows the online list', 'بەشی نوێ' in pg.inner_text('.home') and pg.locator('.home article').count() == 1 and pg.locator('.home .tile').count() == 1 and 'Plex' not in pg.inner_text('.home')); pg.evaluate("sessionStorage.removeItem('demo-sites')")
     pg.goto('http://localhost:4173/'); pg.evaluate("sessionStorage.setItem('demo-settings', '{\"theme\":\"light\"}')"); pg.reload(); pg.wait_for_timeout(600); pg.screenshot(path=str(out / 'light-home.png'))
     b.close()
 sys.exit(bool(fails))

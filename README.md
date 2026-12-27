@@ -22,6 +22,14 @@ A Kurdish (Sorani) app for watching on Windows and Android, written in Rust with
 2. Open the **Actions** tab and wait for **Build** to finish.
 3. Download **NOTPlayer-Windows** and **NOTPlayer-Android** from the bottom of that page.
 
+## The admin page
+
+`docs/admin` is a small website for adding, editing, sorting and removing the sites on the home screen. It saves to `data/sites.json`, which the app reads when it starts and when you come back to it. Changes reach everyone in about five minutes, without a new version.
+
+To put it online, open **Settings > Pages**, choose **Deploy from a branch**, branch `main`, folder `/docs`, and press **Save**. It is then at <https://nothardi1.github.io/NOTPlayer/admin/>.
+
+Anyone can open the page, but saving needs a GitHub key with write access to this repository. The page explains how to make one. Treat it like a password: it can change everything in the repository, not only the list.
+
 ## Publish a new version
 
 NOTPlayer looks for new versions in this repository's releases and updates itself on Windows and Android.

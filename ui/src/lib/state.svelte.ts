@@ -1,6 +1,7 @@
 import { api, asFailure, on } from './api';
 import { errorText } from './text';
-import type { AppInfo, Insets, Release, Settings, ShieldStatus } from './types';
+import type { AppInfo, Insets, Release, Section, Settings, ShieldStatus } from './types';
+import builtIn from '../../../data/sites.json';
 
 export type View = 'home' | 'browser' | 'player' | 'subs' | 'settings';
 
@@ -10,6 +11,8 @@ class AppState {
   settings = $state<Settings>(null!);
   shield = $state<ShieldStatus>({ enabled: true, blocked: 0, rulesReady: false, updated: null });
   offline = $state({ available: false, installed: false });
+  /** The home screen's sites, edited on the admin page. This copy is for a first start without internet. */
+  sections = $state.raw<Section[]>(builtIn.sections);
   ready = $state(false);
   toast = $state<{ text: string; bad: boolean } | null>(null);
   update = $state<{ release: Release | null; phase: 'hidden' | 'ready' | 'loading' | 'installing'; progress: number }>({ release: null, phase: 'hidden', progress: 0 });
@@ -18,6 +21,7 @@ class AppState {
 
   #toastTimer = 0;
   #saveTimer = 0;
+  #sitesAt = 0;
 
   async start() {
     on('shield', (s) => (this.shield = s));
@@ -31,13 +35,26 @@ class AppState {
         if (e.result === 'failed') this.say('ئەندرۆید نەیتوانی دایبمەزرێنێت. دووبارە هەوڵ بدەوە.', true);
       }
     });
-    [this.settings, this.info] = await Promise.all([api.getSettings(), api.info()]);
+    const [settings, info, saved] = await Promise.all([api.getSettings(), api.info(), api.sites(false).catch(() => null)]);
+    [this.settings, this.info] = [settings, info];
+    if (saved) this.sections = saved.sections;
     if (this.info.insets) this.#insets(this.info.insets);
     [this.shield, this.offline] = await Promise.all([api.shieldStatus(), api.offlineStatus()]);
     this.ready = true;
     const look = () => this.checkUpdate().catch(() => {});
     look();
     setInterval(look, 6 * 3600_000);
+    this.refreshSites();
+    window.addEventListener('focus', () => this.refreshSites());
+  }
+
+  /** GitHub itself passes on changes about every five minutes. */
+  async refreshSites() {
+    if (Date.now() - this.#sitesAt < 3 * 60_000) return;
+    this.#sitesAt = Date.now();
+    const list = await api.sites(true).catch(() => null);
+    if (list) this.sections = list.sections;
+    else this.#sitesAt = 0;
   }
 
   /** The phone's back button, when the open page has nothing to go back to. */
@@ -103,6 +120,7 @@ class AppState {
   home() {
     this.goto = '';
     this.view = 'home';
+    this.refreshSites();
   }
 
   get canTranslate() {

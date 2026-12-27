@@ -1,6 +1,6 @@
 [package]
 name = "notplayer-core"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2021"
 description = "Ad blocking, subtitle and translation engine for NOTPlayer"
 

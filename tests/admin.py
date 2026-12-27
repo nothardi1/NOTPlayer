@@ -1,0 +1,78 @@
+"""Uses the admin page like its owner would, with a stand-in for GitHub.
+
+    python tests/admin.py <folder for pictures>
+"""
+import base64, functools, http.server, json, pathlib, sys, threading
+from playwright.sync_api import sync_playwright
+root = pathlib.Path(__file__).parents[1]; out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', 8940), functools.partial(Quiet, directory=str(root / 'docs'))).serve_forever, daemon=True).start()
+
+hub = {'text': (root / 'data/sites.json').read_text('utf-8'), 'sha': 'a1', 'saves': [], 'seen': []}
+def github(route):
+    r = route.request; path = r.url.split('/nothardi1/NOTPlayer/')[1].split('?')[0]; head = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'}
+    answer = lambda status, body: route.fulfill(status=status, headers=head, content_type='application/json', body=json.dumps(body))
+    if r.method == 'OPTIONS': return answer(204, {})
+    hub['seen'].append((r.method, path)); key = r.headers.get('authorization', '')
+    if key == 'Bearer expired': return answer(401, {'message': 'Bad credentials'})
+    if path == 'git/blobs': return answer(403, {'message': 'Resource not accessible'}) if key == 'Bearer readonly' else answer(201, {'sha': 'x'})
+    if r.method == 'GET': return answer(200, {'content': base64.encodebytes(hub['text'].encode()).decode(), 'sha': hub['sha']})
+    body = json.loads(r.post_data)
+    if body['sha'] != hub['sha']: return answer(409, {'message': 'does not match'})
+    hub['text'] = base64.b64decode(body['content']).decode(); hub['sha'] += '+'; hub['saves'].append(body['message']); answer(200, {'content': {'sha': hub['sha']}})
+fails = []
+def check(name, ok, info=''):
+    print(('ok   ' if ok else 'FAIL ') + name, '' if ok else info)
+    if not ok: fails.append(name)
+sites = lambda: json.loads(hub['text'])['sections']
+def until(pg, code):
+    """The page forbids `eval`, which Playwright's own waiting needs."""
+    for _ in range(60):
+        if pg.evaluate(code): return
+        pg.wait_for_timeout(100)
+    raise TimeoutError(code)
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    for size, (w, ht) in {'desk': (1280, 860), 'phone': (390, 844)}.items():
+        ctx = b.new_context(viewport={'width': w, 'height': ht}); pg = ctx.new_page(); errors = []
+        pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
+        ctx.route('https://api.github.com/**', github); ctx.route('https://www.google.com/**', lambda r: r.abort())
+        shot = lambda n: pg.screenshot(path=str(out / f'{size}-{n}.png'), full_page=n in ('editor', 'enter'))
+        fits = lambda: pg.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        sign = lambda k: (pg.fill('input[type=password]', k), pg.click('form .main'))
+        pg.goto('http://127.0.0.1:8940/'); pg.wait_for_selector('.enter'); shot('enter'); check(f'{size}: sign-in fits', fits())
+        link = pg.get_attribute('a.btn', 'href'); check(f'{size}: the key form is filled in', 'contents=write' in link and 'target_name=nothardi1' in link, link)
+        for key, word in (('expired', 'بەسەرچووە'), ('readonly', 'مۆڵەتی')):
+            sign(key); until(pg, "document.querySelector('.problem').textContent"); check(f'{size}: a key that is {key} is explained', word in pg.inner_text('.problem')); check(f'{size}: and lets nobody in', pg.locator('.top').count() == 0)
+        sign('good'); pg.wait_for_selector('.top'); check(f'{size}: shows the list', pg.locator('.tile').count() == sum(len(s['sites']) for s in sites())); check(f'{size}: nothing to save yet', pg.is_disabled('#save') and pg.locator('#undo').is_hidden())
+        check(f'{size}: editor fits', fits()); shot('editor')
+        # A wrong address, one that is there already, then a new one.
+        url, name = pg.locator('.quick input').nth(0), pg.locator('.quick input').nth(1)
+        url.fill('not a site'); pg.click('.quick .main'); check(f'{size}: a wrong address is explained', 'دروست نییە' in pg.inner_text('.quick .problem'))
+        url.fill('https://www.viki.com/'); pg.click('.quick .main'); check(f'{size}: a double is noticed', 'Rakuten Viki' in pg.inner_text('.quick .problem'))
+        url.fill(f'{size}.films.example/new'); name.focus(); name.fill('<b>فیلمی نوێ</b>'); pg.locator('.quick select').select_option('1'); pg.click('.quick .main')
+        check(f'{size}: a site is added and shown as text', pg.locator('.tile.new b').inner_text() == '<b>فیلمی نوێ</b>'); shot('added')
+        pg.locator('.tile.new').click(); d = pg.locator('dialog'); d.locator('input').nth(0).fill('فیلمی نوێ'); d.locator('input').nth(2).fill('فیلمی خۆڕایی')
+        d.get_by_text('+ بەستەرێکی خێرا').click(); d.locator('.part input').nth(0).fill('دراما'); d.locator('.part input').nth(1).fill('nope'); d.get_by_text('باشە', exact=True).click()
+        check(f'{size}: a wrong shortcut is explained', d.locator('.problem').inner_text() != ''); d.locator('.part input').nth(1).fill('films.example/drama'); d.locator('select').select_option('0'); shot('edit'); check(f'{size}: dialog fits', pg.evaluate("(d=>d.scrollWidth<=d.clientWidth)(document.querySelector('dialog'))"))
+        d.get_by_text('باشە', exact=True).click(); check(f'{size}: dialog closes', pg.locator('dialog').count() == 0)
+        check(f'{size}: nothing is saved before pressing save', not any('films.example' in str(s) for s in sites()))
+        pg.click('#save'); until(pg, "document.querySelector('#save').disabled && document.querySelector('.toast')")
+        new = sites()[0]['sites'][-1]; check(f'{size}: it is saved as entered', new == {'title': 'فیلمی نوێ', 'url': f'https://{size}.films.example/new', 'about': 'فیلمی خۆڕایی', 'parts': [{'title': 'دراما', 'url': 'https://films.example/drama'}]}, new)
+        check(f'{size}: with a clear note in the history', hub['saves'][-1] == 'Sites: add فیلمی نوێ', hub['saves'][-1])
+        # Order, removal, undo.
+        first = sites()[1]['sites'][0]['title']; pg.locator('.section').nth(1).locator('.tile').first.click(); d.get_by_text('دواتر').click(); d.get_by_text('پاشگەزبوونەوە').click()
+        check(f'{size}: order changes', first in pg.locator('.section').nth(1).locator('.tile').nth(1).inner_text()); pg.click('#undo'); check(f'{size}: undo brings it back', first in pg.locator('.section').nth(1).locator('.tile').first.inner_text() and pg.is_disabled('#save'))
+        pg.locator('.section').nth(0).locator('.tile').last.click(); d.get_by_text('سڕینەوە', exact=True).click(); pg.click('#save'); until(pg, "document.querySelector('#save').disabled"); pg.wait_for_timeout(200)
+        check(f'{size}: a site can be removed', not any('films.example' in str(s) for s in sites()) and hub['saves'][-1].startswith('Sites: remove'))
+        # Someone else saved in the meantime.
+        pg.get_by_text('+ بەشێکی نوێ').click(); d.locator('input').fill('تاقیکردنەوە'); d.get_by_text('باشە', exact=True).click(); hub['sha'] = 'other'; pg.click('#save'); pg.wait_for_selector('dialog'); d.get_by_text('هێشتنەوەی هی ئێرە').click(); pg.wait_for_timeout(300); pg.click('#save'); until(pg, "document.querySelector('#save').disabled"); pg.wait_for_timeout(200)
+        check(f'{size}: a change from elsewhere is not lost silently', sites()[-1]['title'] == 'تاقیکردنەوە')
+        pg.locator('.section').last.get_by_text('دەستکاری').click(); d.get_by_text('سڕینەوەی بەش').click(); pg.click('#save'); pg.wait_for_timeout(300)
+        pg.reload(); pg.wait_for_selector('.top'); check(f'{size}: stays signed in for this tab', True); check(f'{size}: the key is not kept on the device unasked', pg.evaluate('localStorage.length') == 0)
+        pg.get_by_text('چوونە دەرەوە').click(); pg.wait_for_selector('.enter'); pg.reload(); pg.wait_for_selector('.enter'); check(f'{size}: signing out forgets the key', pg.evaluate('sessionStorage.length + localStorage.length') == 0)
+        check(f'{size}: no errors', not errors, errors); ctx.close()
+    b.close()
+check('the list is unchanged after all this', json.loads(hub['text']) == json.loads((root / 'data/sites.json').read_text('utf-8')))
+sys.exit(bool(fails))

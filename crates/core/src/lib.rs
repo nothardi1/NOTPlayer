@@ -8,6 +8,7 @@ pub mod icons;
 pub mod offline;
 pub mod opensubs;
 pub mod shield;
+pub mod sites;
 pub mod subs;
 pub mod translate;
 pub mod update;
@@ -31,6 +32,8 @@ pub enum Error {
     MissingKey,
     #[error("offline model: {0}")]
     Offline(String),
+    #[error("list of sites: {0}")]
+    List(String),
     #[error("the downloaded update is damaged")]
     Damaged,
     #[error("cancelled")]
@@ -54,6 +57,7 @@ impl Error {
             Error::Translate(_) => "translate",
             Error::MissingKey => "missingKey",
             Error::Offline(_) => "offline",
+            Error::List(_) => "list",
             Error::Damaged => "damaged",
             Error::Cancelled => "cancelled",
         }

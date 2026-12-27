@@ -1,5 +1,8 @@
 export interface Cue { start: number; end: number; text: string }
 export interface Site { title: string; url: string }
+/** With a description or shortcuts, a site gets a wide card on the home screen. */
+export interface ListedSite extends Site { about?: string; parts?: Site[] }
+export interface Section { title: string; sites: ListedSite[] }
 export interface Track { id: string; label: string; lang: string; count: number }
 export interface PageStatus { video: { time: number; duration: number; paused: boolean } | null; tracks: Track[] }
 export interface ShieldStatus { enabled: boolean; blocked: number; rulesReady: boolean; updated: number | null }

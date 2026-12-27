@@ -1,6 +1,6 @@
 [package]
 name = "tauri-plugin-npbrowser"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2021"
 description = "NOTPlayer's in-app browser view for Android"
 links = "tauri-plugin-npbrowser"
