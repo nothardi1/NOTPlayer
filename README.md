@@ -34,17 +34,22 @@ Anyone can open the page, but saving needs a GitHub key with write access to thi
 
 Without this, every viewer needs a Gemini key. With it, the owner sets up one small server and nobody else needs anything.
 
-The server is in `server/` and runs on Cloudflare's free plan. The admin page leads through it: make a [Gemini key](https://aistudio.google.com/apikey), press **Deploy to Cloudflare**, paste the key into `GEMINI_KEY`, then paste the server's address into the admin page.
+There are two versions that do the same:
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fnothardi1%2FNOTPlayer%2Ftree%2Fmain%2Fserver)
+- **Ordinary web hosting with PHP 8.1 or newer, such as Hostinger:** upload `docs/admin/translate.php` to `public_html`, open it in a browser and enter a [Gemini key](https://aistudio.google.com/apikey). To change the key later, delete `notplayer-key.php` next to it and open the page again.
+- **Cloudflare's free plan:** the folder `server/`. Press the button and paste the key into `GEMINI_KEY`.
+
+  [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fnothardi1%2FNOTPlayer%2Ftree%2Fmain%2Fserver)
+
+Then enter the server's address on the admin page and save.
 
 - The key stays on the server and is never sent to the app.
 - Each film is translated once. Its lines are remembered for 120 days, so the next viewer gets them at once and costs nothing.
-- `PER_PERSON` and `IN_TOTAL` limit the requests per day. Change them in Cloudflare under **Settings > Variables**.
+- `PER_PERSON` and `IN_TOTAL` limit the requests per day. Change them at the top of `translate.php`, or in Cloudflare under **Settings > Variables**.
 - Viewers' addresses are not stored. Google may use what is sent with a free key to improve its products.
 - [Google's terms](https://ai.google.dev/gemini-api/terms) ask for a paid key if the app is offered to people in the EU, Switzerland or the UK, and do not allow apps meant for people under 18.
 
-To test it on your computer: `python tests/server.py <path to wrangler>`.
+To test them on your computer: `python tests/server.py php` and `python tests/server.py <path to wrangler>`.
 
 ## Publish a new version
 

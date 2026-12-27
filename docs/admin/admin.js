@@ -233,14 +233,14 @@ function translator() {
     return h('section', { className: 'quick' },
       h('h2', {}, 'وەرگێڕانی خۆکار بۆ هەمووان'),
       h('p', { className: 'hint' }, 'چالاکە. بەکارهێنەران پێویستیان بە هیچ کلیلێک نییە.'),
-      h('p', { className: 'server' }, hostOf(list.translator)), result,
+      h('p', { className: 'server' }, list.translator.replace(/^https:\/\//, '')), result,
       h('div', { className: 'line' }, test, button('لابردن', async () => {
         if (!(await ask('ئەگەر لایببەیت، هەر بەکارهێنەرێک دووبارە کلیلی خۆی پێویست دەبێت.', 'لابردن', 'هێشتنەوە'))) return;
         delete list.translator;
         editor();
       }, 'btn bad')));
   }
-  const url = field('ناونیشانی سێرڤەرەکە', { dir: 'ltr', placeholder: 'notplayer-translate.….workers.dev', inputMode: 'url', autocapitalize: 'none', spellcheck: false });
+  const url = field('ناونیشانی سێرڤەرەکە', { dir: 'ltr', placeholder: 'yoursite.com/translate.php', inputMode: 'url', autocapitalize: 'none', spellcheck: false });
   const problem = h('p', { className: 'problem', role: 'alert' });
   const go = h('button', { className: 'btn main' }, 'تاقیکردنەوە و چالاککردن');
   return h('section', { className: 'quick', id: 'translator' },
@@ -248,14 +248,16 @@ function translator() {
     h('p', { className: 'hint' }, 'یەک جار ئەمە بکە، ئیتر هیچ بەکارهێنەرێک پێویستی بە کلیل نابێت.'),
     h('ol', { className: 'todo' },
       h('li', {}, h('span', {}, 'کلیلێکی Gemini دروست بکە و کۆپی بکە.'), link('کردنەوەی Google', GOOGLE_KEY)),
-      h('li', {}, h('span', {}, 'لە Cloudflare بەخۆڕایی هەژمارێک بکەرەوە، کلیلەکە لە ', h('bdi', {}, 'GEMINI_KEY'), ' دابنێ و ', h('bdi', {}, 'Deploy'), ' دابگرە.'), link('دروستکردنی سێرڤەر', NEW_SERVER)),
-      h('li', {}, h('span', {}, 'کە تەواو بوو، ناونیشانەکەی کۆپی بکە و لێرە دایبنێ. کۆتاییەکەی ', h('bdi', {}, 'workers.dev'), 'ـە.'))),
+      h('li', {}, h('span', {}, 'ئەم فایلە دابەزێنە و لە Hostinger (یان هەر هۆستێکی PHP) بیخەرە ناو فۆڵدەری ', h('bdi', {}, 'public_html'), '.'),
+        h('a', { className: 'btn', href: 'translate.php', download: 'translate.php' }, 'دابەزاندنی فایل')),
+      h('li', {}, h('span', {}, 'ناونیشانی فایلەکە لە وێبگەڕ بکەرەوە، وەک ', h('bdi', {}, 'yoursite.com/translate.php'), '. کلیلەکە لەوێ دابنێ.')),
+      h('li', {}, h('span', {}, 'هەمان ناونیشان لێرە دابنێ.'))),
     h('form', { className: 'row two', async onsubmit(e) {
       e.preventDefault();
       problem.textContent = '';
       const u = address(url.input.value);
-      const at = u && new URL(u).origin.replace(/^http:/, 'https:');
-      if (!at || !at.endsWith('.workers.dev')) { problem.textContent = 'ناونیشانەکە دەبێت بە workers.dev کۆتایی بێت.'; return; }
+      if (!u) { problem.textContent = 'ناونیشانەکە دروست نییە. وەک yoursite.com/translate.php بینووسە.'; return; }
+      const at = u.replace(/[?#].*$/, '').replace(/^http:/, 'https:').replace(/\/+$/, '');
       go.disabled = true;
       const answer = await sample(at);
       go.disabled = false;
@@ -263,7 +265,8 @@ function translator() {
       list.translator = at;
       editor();
       say(`کار دەکات: «${answer.text}». ئێستا «پاشەکەوتکردن» دابگرە.`);
-    } }, url.row, go), problem);
+    } }, url.row, go), problem,
+    h('p', { className: 'hint' }, 'هۆستت نییە؟ دەتوانیت سێرڤەرەکە بەخۆڕایی ', h('a', { href: NEW_SERVER, target: '_blank', rel: 'noopener noreferrer' }, 'لە Cloudflare'), ' دروست بکەیت.'));
 }
 
 const SAMPLE = 'Where have you been?';
@@ -276,7 +279,7 @@ async function sample(server) {
     if (!res.ok) {
       let why = '';
       try { why = JSON.parse(body).error.message; } catch {}
-      if (res.status === 501) return { ok: false, text: 'گووگڵ کلیلی سێرڤەرەکەی قبوڵ نەکرد. لە Cloudflare کلیلی GEMINI_KEY بگۆڕە. ' + why };
+      if (res.status === 501) return { ok: false, text: 'سێرڤەرەکە هێشتا کلیلێکی کارای نییە. ناونیشانەکەی لە وێبگەڕ بکەرەوە و کلیلەکە دابنێ. ' + why };
       if (res.status === 429) return { ok: false, text: 'سێرڤەرەکە کار دەکات، بەڵام ئێستا قەرەباڵغە. دوای خولەکێک دووبارە هەوڵ بدەوە.' };
       return { ok: false, text: `سێرڤەرەکە وەڵامێکی نەگونجاوی دایەوە (${res.status}). ${why}` };
     }

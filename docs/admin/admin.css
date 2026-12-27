@@ -51,6 +51,7 @@ main { padding: 1.4rem clamp(1rem, 3vw, 2.2rem) 6rem; display: grid; gap: 2.2rem
 .quick .row { display: grid; grid-template-columns: 1.6fr 1fr 1fr auto; gap: 0.7rem; align-items: end; }
 .quick .two { grid-template-columns: 1fr auto; }
 .quick .line { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.quick .hint a { font-weight: 600; }
 .fine { color: var(--good); font-weight: 600; }
 .server { direction: ltr; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
 .todo { padding: 0; list-style: none; counter-reset: todo; display: grid; gap: 0.6rem; }
