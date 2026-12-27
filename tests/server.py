@@ -57,7 +57,7 @@ try:
     # The app's own code, twice: the second viewer must not cost anything.
     google['mood'] = {'gemini-3.5-flash-lite': (503, 'overloaded')}; google['calls'].clear()
     r = subprocess.run(['cargo', 'test', '-q', '-p', 'notplayer-core', '--', '--ignored', 'shared_server', '--nocapture'], cwd=root, env=env | {'NP_SERVER': AT}, capture_output=True, text=True); print(*('     ' + l for l in r.stdout.splitlines() if 'viewer' in l), sep='\n')
-    check('the app translates through it, and the second viewer gets it from memory', r.returncode == 0, r.stdout[-900:] + r.stderr[-300:]); check('a busy model hands over', {c[0] for c in google['calls'][4:]} == {'gemini-3.1-flash-lite'}, {c[0] for c in google['calls']})
+    check('the app translates through it, and the second viewer gets it from memory', r.returncode == 0, r.stdout[-900:] + r.stderr[-300:]); used = [c[0] for c in google['calls']]; busy = used.count('gemini-3.5-flash-lite'); check('a busy model is asked once per running request, then left alone', busy <= 4 and set(used) == {'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'}, used)
     google['mood'] = {m: (429, 'Quota exceeded GenerateRequestsPerDay') for m in ('gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash')}; time.sleep(8.5)
     s = ask('/translate', good); check('a used-up day is said as it is', s[0] == 429 and 'PerDay' in s[1], s); n = len(google['calls']); s = ask('/translate', good); check('and Google is left alone after that', s[0] == 429 and len(google['calls']) == n, s)
     for _ in range(60): s = ask('/translate', good)
