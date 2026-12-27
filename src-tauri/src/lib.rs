@@ -15,7 +15,7 @@ use notplayer_core::{
     shield::{self, Shield},
     sites,
     subs::{self, Cue},
-    translate::{self, OnLine, Online, Translator},
+    translate::{self, OnLine, Online, Translator, GEMINI_MODELS},
     update,
 };
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,7 @@ use settings::Settings;
 use std::{
     path::PathBuf,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex, OnceLock,
     },
 };
@@ -49,6 +49,8 @@ pub struct App {
     model_dir: PathBuf,
     /// The newest translation; older ones see that they are outdated and stop.
     job: AtomicU64,
+    /// The line being watched, as a place in the running translation.
+    focus: AtomicUsize,
     /// Name of the hidden object `page.js` puts on each page. New every start.
     channel: String,
 }
@@ -89,7 +91,6 @@ fn app_info() -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "platform": std::env::consts::OS,
         "offline": cfg!(feature = "offline"),
-        "defaultModel": translate::DEFAULT_GEMINI_MODEL,
         "insets": browser::insets(),
     })
 }
@@ -209,6 +210,13 @@ fn browser_show(handle: AppHandle, cues: Option<Vec<Cue>>, opts: Option<Value>, 
     ask_page(&handle, &format!("show(JSON.parse({message}))")).map(drop)
 }
 
+/// Changes single lines of the subtitles on the page.
+#[tauri::command(async)]
+fn browser_patch(handle: AppHandle, lines: Vec<(usize, String)>) -> Reply<()> {
+    let message = shield::js_string(&json!(lines).to_string());
+    ask_page(&handle, &format!("patch(JSON.parse({message}))")).map(drop)
+}
+
 /// Hides leftovers such as empty ad boxes, once a page has loaded.
 pub fn tidy_page(handle: AppHandle, url: String) {
     std::thread::spawn(move || {
@@ -263,10 +271,14 @@ fn subs_download(app: State<App>, file_id: u64) -> Reply<Vec<Cue>> {
 
 fn online_engines(s: &Settings) -> Vec<Online> {
     let gemini = |model: &str| Online::Gemini { key: s.gemini_key.clone(), model: model.into() };
-    match (s.engine.as_str(), s.gemini_model.trim()) {
-        ("gemini", "") => vec![gemini(translate::DEFAULT_GEMINI_MODEL), gemini(translate::SPARE_GEMINI_MODEL)],
-        ("gemini", chosen) => vec![gemini(chosen)],
-        ("compatible", _) => vec![Online::Compatible {
+    match s.engine.as_str() {
+        "gemini" => {
+            // A chosen model comes first; the others only step in for it.
+            let chosen = Some(s.gemini_model.trim()).filter(|m| !m.is_empty());
+            let others = GEMINI_MODELS.into_iter().filter(|m| Some(*m) != chosen);
+            chosen.into_iter().chain(others).map(gemini).collect()
+        }
+        "compatible" => vec![Online::Compatible {
             base_url: s.base_url.clone(),
             key: s.api_key.clone(),
             model: s.model.clone(),
@@ -312,6 +324,7 @@ impl Translator for LazyOffline {
 #[tauri::command]
 fn translate_start(handle: AppHandle, app: State<App>, job: u64, cues: Vec<Cue>, from: usize) {
     app.job.store(job, Ordering::SeqCst);
+    app.focus.store(from, Ordering::SeqCst);
     let settings = app.settings.lock().unwrap().clone();
     let cache = app.cache_dir.join("translations");
     std::thread::spawn(move || {
@@ -323,12 +336,13 @@ fn translate_start(handle: AppHandle, app: State<App>, job: u64, cues: Vec<Cue>,
             engines.push(&offline);
         }
         let outdated = || app.job.load(Ordering::SeqCst) != job;
-        let result = translate::run(&engines, &cues, from, Some(&cache), &outdated, &mut |event| {
+        let focus = || app.focus.load(Ordering::SeqCst);
+        let result = translate::run(&engines, &cues, &focus, Some(&cache), &outdated, &mut |event| {
             if !outdated() {
                 let message = match event {
                     translate::Event::Lines(lines) => json!({ "job": job, "type": "lines", "lines": lines }),
                     translate::Event::Waiting { why, seconds } => {
-                        json!({ "job": job, "type": "waiting", "code": why.code(), "seconds": seconds })
+                        json!({ "job": job, "type": "waiting", "code": why, "seconds": seconds })
                     }
                 };
                 send(&handle, "translate", message);
@@ -343,6 +357,14 @@ fn translate_start(handle: AppHandle, app: State<App>, job: u64, cues: Vec<Cue>,
         };
         send(&handle, "translate", last);
     });
+}
+
+/// Follows the video, so that a jump to another scene is translated first.
+#[tauri::command]
+fn translate_focus(app: State<App>, job: u64, at: usize) {
+    if app.job.load(Ordering::SeqCst) == job {
+        app.focus.store(at, Ordering::SeqCst);
+    }
 }
 
 #[tauri::command]
@@ -415,6 +437,7 @@ pub fn run() {
                 update: Mutex::new(None),
                 model_dir: data.join("nllb-600m"),
                 job: AtomicU64::new(0),
+                focus: AtomicUsize::new(0),
                 channel: format!("__np_{}", uuid::Uuid::new_v4().simple()),
             });
             browser::init(app.handle())?;
@@ -436,7 +459,7 @@ pub fn run() {
             browser_status, browser_track, browser_show,
             subs_parse, subs_save, subs_search, subs_download,
             translate_start, translate_cancel,
-            offline_status, offline_download, offline_remove, key_page, sites_list,
+            offline_status, offline_download, offline_remove, key_page, sites_list, translate_focus, browser_patch,
         ])
         .run(tauri::generate_context!())
         .expect("NOTPlayer could not start");

@@ -30,15 +30,20 @@
 
   let position = 0;
   let shownAt = 0;
+  /** One after the other: a changed line must not get to the page before the subtitles it belongs to. */
+  let queue: Promise<unknown> = Promise.resolve();
   const subs = new SubSession({
     time: () => position,
-    show: async (cues, shift) => {
+    show: (cues, shift) => {
       const turn = ++shownAt;
-      const font = cues ? await subtitleFont() : undefined;
-      if (turn !== shownAt) return;
-      const { subSize, subPosition } = app.settings;
-      api.show(cues ?? [], { size: subSize, position: subPosition, shift }, font).catch(() => {});
+      queue = queue.then(async () => {
+        const font = cues ? await subtitleFont() : undefined;
+        if (turn !== shownAt) return;
+        const { subSize, subPosition } = app.settings;
+        await api.show(cues ?? [], { size: subSize, position: subPosition, shift }, font);
+      }).catch(() => {});
     },
+    patch: (lines) => { queue = queue.then(() => api.patch(lines)).catch(() => {}); },
   });
 
   const rect = () => {
@@ -101,13 +106,18 @@
       else if (e.type === 'popup') popup = e.url;
       else if (e.type === 'crashed') { crashed = true; loading = false; }
     });
+    // Often enough to follow a jump and to pick up subtitles of live video at once.
+    let asking = false;
     const timer = setInterval(async () => {
-      app.shield = await api.shieldStatus();
-      const st = await api.status().catch(() => null);
+      if (asking) return;
+      asking = true;
+      const [shield, st] = await Promise.all([api.shieldStatus().catch(() => app.shield), api.status().catch(() => null)]);
+      asking = false;
+      app.shield = shield;
       if (!st) return;
-      if (st.video) position = st.video.time;
+      if (st.video) { position = st.video.time; subs.follow(position); }
       if (st.tracks.length) subs.found(st.tracks);
-    }, 2500);
+    }, 1000);
     return () => {
       clearInterval(timer);
       resize.disconnect();

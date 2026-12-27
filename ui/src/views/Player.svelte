@@ -38,6 +38,8 @@
     show: (c, s) => { cues = c ?? []; shift = s; },
   });
 
+  $effect(() => subs.follow(time * 1000));
+
   const SUBTITLE = /\.(srt|vtt|ass|ssa|zip)$/i;
   function take(list: FileList | null | undefined) {
     for (const f of list ?? []) {

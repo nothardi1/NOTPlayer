@@ -27,12 +27,15 @@ export const api = {
   track: (id: string) => call<Cue[]>('browser_track', { id }),
   show: (cues: Cue[] | null, opts: ShowOptions | null, font?: string) => call<void>('browser_show', { cues, opts, font }),
 
+  patch: (lines: [number, string][]) => call<void>('browser_patch', { lines }),
+
   parse: (bytes: Uint8Array): Promise<Cue[]> => (isTauri() ? invoke('subs_parse', bytes) : (demo('subs_parse', { bytes }) as Promise<Cue[]>)),
   save: (cues: Cue[], name: string) => call<string>('subs_save', { cues, name }),
   search: (query: string) => call<Found[]>('subs_search', { query }),
   download: (fileId: number) => call<Cue[]>('subs_download', { fileId }),
 
   translate: (job: number, cues: Cue[], from: number) => call<void>('translate_start', { job, cues, from }),
+  focus: (job: number, at: number) => call<void>('translate_focus', { job, at }),
   cancel: () => call<void>('translate_cancel'),
   keyPage: () => call<void>('key_page'),
 

@@ -54,7 +54,11 @@
     {#if s.engine === 'gemini'}
       <label class="f"><span>کلیلی Gemini</span><input class="field" type="password" bind:value={s.geminiKey} dir="ltr" autocomplete="off" /></label>
       <button class="btn" onclick={() => api.keyPage().catch((e) => app.fail(e))}><Icon name="open" size={18} /> وەرگرتنی کلیلی خۆڕایی</button>
-      <label class="f"><span>مۆدێل</span><input class="field" bind:value={s.geminiModel} placeholder={app.info.defaultModel} dir="ltr" autocomplete="off" spellcheck="false" /></label>
+      <label class="f"><span>وەرگێڕان</span><select class="field" bind:value={s.geminiModel}>
+        <option value="">خێرا، بۆ کاتی سەیرکردن (پێشنیارکراو)</option>
+        <option value="gemini-3.8-flash">وردتر، بەڵام هێواشتر</option>
+        {#if s.geminiModel && s.geminiModel !== 'gemini-3.8-flash'}<option value={s.geminiModel}>{s.geminiModel}</option>{/if}
+      </select></label>
     {:else if s.engine === 'compatible'}
       <label class="f"><span>ناونیشانی API</span><input class="field" bind:value={s.baseUrl} placeholder="http://localhost:11434/v1" dir="ltr" autocomplete="off" spellcheck="false" /></label>
       <label class="f"><span>کلیل، ئەگەر پێویست بوو</span><input class="field" type="password" bind:value={s.apiKey} dir="ltr" autocomplete="off" /></label>

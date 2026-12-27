@@ -5,6 +5,7 @@ use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
     path::Path,
+    sync::LazyLock,
     time::Duration,
 };
 
@@ -66,16 +67,20 @@ pub fn post_stream(
     body: &serde_json::Value,
     on_message: &mut dyn FnMut(&serde_json::Value) -> Result<()>,
 ) -> Result<()> {
-    init_tls();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(20)))
-        .timeout_recv_response(Some(Duration::from_secs(90)))
-        .timeout_recv_body(Some(Duration::from_secs(300)))
-        .http_status_as_error(false)
-        .user_agent(USER_AGENT)
-        .build()
-        .into();
-    let mut req = agent.post(url);
+    // Shared, so that later requests skip the slow start of a new connection.
+    static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+        init_tls();
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(8)))
+            .timeout_recv_response(Some(Duration::from_secs(20)))
+            .timeout_recv_body(Some(Duration::from_secs(90)))
+            .max_idle_connections_per_host(6)
+            .http_status_as_error(false)
+            .user_agent(USER_AGENT)
+            .build()
+            .into()
+    });
+    let mut req = AGENT.post(url);
     for (k, v) in headers {
         req = req.header(*k, *v);
     }

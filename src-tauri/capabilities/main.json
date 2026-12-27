@@ -32,6 +32,8 @@
     "allow-offline-download",
     "allow-offline-remove",
     "allow-key-page",
-    "allow-sites-list"
+    "allow-sites-list",
+    "allow-translate-focus",
+    "allow-browser-patch"
   ]
 }

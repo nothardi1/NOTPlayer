@@ -7,6 +7,8 @@ export interface Target {
   /** Where the video is now, in milliseconds. */
   time(): Promise<number> | number;
   show(cues: Cue[] | null, shift: number): void;
+  /** Changes single lines of what is shown. Without it, everything is shown again. */
+  patch?(lines: [number, string][]): void;
 }
 
 const keyOf = (c: Cue) => c.start + '|' + c.text;
@@ -42,6 +44,9 @@ export class SubSession {
   #target: Target;
   #job = 0;
   #batch: Cue[] = [];
+  #focus = -1;
+  /** Someone wants this translated, so lines that appear later are included. */
+  #wanted = false;
   #off: Promise<() => void>;
 
   constructor(target: Target) {
@@ -50,13 +55,15 @@ export class SubSession {
       if (e.job !== this.#job) return;
       if (e.type === 'lines') {
         const next = new Map(this.done);
+        const fresh = new Map<string, string>();
         for (const [i, text] of e.lines) {
           const c = this.#batch[i];
-          if (c) next.set(keyOf(c), text);
+          if (c) { next.set(keyOf(c), text); fresh.set(keyOf(c), text); }
         }
         this.done = next;
         this.waiting = '';
-        this.refresh();
+        if (!this.#target.patch) this.refresh();
+        else if (this.visible) this.#target.patch(this.source.flatMap((c, i) => { const t = fresh.get(keyOf(c)); return t === undefined ? [] : [[i, t] as [number, string]]; }));
       } else if (e.type === 'waiting') {
         this.waiting = waitText(e.code, e.seconds);
       } else {
@@ -135,7 +142,7 @@ export class SubSession {
       if (more && more.length > this.source.length) {
         this.source = more;
         this.refresh();
-        if (this.done.size && !this.error) this.translate();
+        if (this.#wanted) this.translate();
       }
     }
   }
@@ -145,15 +152,28 @@ export class SubSession {
     if (this.source.length && !this.isKurdish && app.settings.autoTranslate && app.canTranslate) this.translate();
   }
 
+  /** Called often with the time of the video, to translate around it. */
+  follow(ms: number) {
+    if (!this.working) return;
+    const now = ms - this.shift;
+    let [low, high] = [0, this.#batch.length];
+    while (low < high) { const mid = (low + high) >> 1; if (this.#batch[mid]!.end < now) low = mid + 1; else high = mid; }
+    if (low === this.#focus) return;
+    this.#focus = low;
+    api.focus(this.#job, low).catch(() => {});
+  }
+
   async translate() {
     const missing = this.source.filter((c) => !this.done.has(keyOf(c)));
     if (!missing.length) return;
     this.error = this.detail = this.waiting = '';
     this.badKey = false;
+    this.#wanted = true;
     this.working = true;
     const now = (await this.#target.time()) - this.shift;
     const at = missing.findIndex((c) => c.end >= now);
     this.#batch = missing;
+    this.#focus = Math.max(0, at);
     try {
       // Known before the work starts: the answer can come at once, for example when the key is missing.
       this.#job = ++lastJob;
@@ -166,6 +186,7 @@ export class SubSession {
 
   stop() {
     if (this.working) api.cancel();
+    this.#wanted = false;
     this.#job = 0;
     this.working = false;
     this.waiting = '';

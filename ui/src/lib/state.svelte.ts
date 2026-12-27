@@ -7,7 +7,7 @@ export type View = 'home' | 'browser' | 'player' | 'subs' | 'settings';
 
 class AppState {
   view = $state<View>('home');
-  info = $state<AppInfo>({ version: '', platform: '', offline: false, defaultModel: '', insets: null });
+  info = $state<AppInfo>({ version: '', platform: '', offline: false, insets: null });
   settings = $state<Settings>(null!);
   shield = $state<ShieldStatus>({ enabled: true, blocked: 0, rulesReady: false, updated: null });
   offline = $state({ available: false, installed: false });

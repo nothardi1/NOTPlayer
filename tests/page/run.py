@@ -44,6 +44,8 @@ with sync_playwright() as p:
         import base64; msg['font'] = base64.b64encode(open(font, 'rb').read()).decode()
     ask(f'show({json.dumps(msg)})'); pg.wait_for_timeout(700)
     box = frame.evaluate("""() => {const h=[...document.documentElement.children].find(e=>e.tagName==='DIV'); if(!h) return null; const r=h.getBoundingClientRect(); return {w:r.width,d:h.style.display}}""")
+    # Lines change while the film plays, without sending everything again.
+    ask("patch([[0, 'دێڕی گۆڕدراو']])"); pg.wait_for_timeout(300)
     check('draws over the video', box and box['d'] == 'flex' and box['w'] == 640, box)
     pg.screenshot(path=str(work / 'overlay.png'))
 
@@ -51,7 +53,8 @@ with sync_playwright() as p:
     n = frame.evaluate("[...v.textTracks].filter(t=>t.mode==='showing'&&t.language==='ckb').map(t=>t.cues.length)")
     check('uses a native track when the video itself is full screen', n == [1], n)
     pg.screenshot(path=str(work / 'full.png'))
-    ask('exitFullscreen()'); frame.evaluate('document.exitFullscreen()'); pg.wait_for_timeout(600)
+    ask("patch([[0, 'لە پڕ شاشەدا']])"); pg.wait_for_timeout(300); t = frame.evaluate("[...v.textTracks].filter(t=>t.mode==='showing').map(t=>t.cues[0].text)"); check('also in full screen', len(t) == 1 and 'لە پڕ شاشەدا' in t[0], t)
+    ask('exitFullscreen()'); frame.evaluate('document.exitFullscreen().catch(() => {})'); pg.wait_for_timeout(600)
     n = frame.evaluate("[...v.textTracks].filter(t=>t.mode==='showing').length"); check('and removes it afterwards', n == 0, n)
 
     frame.evaluate("document.addEventListener('click',()=>wrap.requestFullscreen(),{once:true})"); frame.click('#v'); pg.wait_for_timeout(700)

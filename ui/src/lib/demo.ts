@@ -20,7 +20,7 @@ let opened = 0;
 export async function demo(cmd: string, args: Record<string, unknown>): Promise<unknown> {
   await wait(30);
   switch (cmd) {
-    case 'app_info': return { version: '0.3.0', platform: 'windows', offline: true, defaultModel: 'gemini-3.8-flash', insets: null };
+    case 'app_info': return { version: '0.3.0', platform: 'windows', offline: true, insets: null };
     case 'settings_get': return structuredClone(settings);
     case 'settings_set': settings = args.settings as Settings; sessionStorage.setItem('demo-settings', JSON.stringify(settings)); return;
     case 'shield_status': case 'shield_update': return { enabled: true, blocked: opened ? 37 : 0, rulesReady: true, updated: Date.now() / 1000 - 3600 };

@@ -22,9 +22,9 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 class Model(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
-        ask = json.loads(json.loads(self.rfile.read(int(self.headers['content-length'])))['messages'][1]['content'])
-        lines = [{'i': x['i'], 't': 'دێڕی كوردی ' + x['t']} for x in ask['translate']]
-        out = json.dumps({'choices': [{'message': {'content': json.dumps(lines)}}]}).encode()
+        ask = [l.split('|', 1) for l in json.loads(self.rfile.read(int(self.headers['content-length'])))['messages'][1]['content'].split('Translate:\n')[-1].splitlines()]
+        lines = '\n'.join(f'{i}|دێڕی كوردی {t}' for i, t in ask)
+        out = json.dumps({'choices': [{'message': {'content': lines}}]}).encode()
         self.send_response(200); self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(out)
 for port, h in ((8931, functools.partial(Quiet, directory=str(site))), (8932, functools.partial(Quiet, directory=str(site))), (9100, Model)):
     threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0', port), h).serve_forever, daemon=True).start()
@@ -97,7 +97,7 @@ def go(url):
 def tests():
     global app
     app = page('tauri.localhost', 60)
-    check('interface loads', wait(lambda: app.js("document.querySelectorAll('.home .tile').length >= 9")))
+    check('interface loads', wait(lambda: app.js("document.querySelectorAll('.home .tile, .home article').length >= 9")))
     print('     engine:', app.js('navigator.userAgent')); print('     window:', app.js('[innerWidth,innerHeight,devicePixelRatio].join(" x ")'), '| bars:', app.js("getComputedStyle(document.documentElement).getPropertyValue('--safe-top')"))
     info = call('app_info'); check('commands answer', info.get('ok', {}).get('platform') == system, info); print('     info:', info)
     fresh = call('sites_list', '{"fresh":true}'); check('the list of sites loads online', fresh.get('ok') and len(fresh['ok']['sections']) > 0, fresh)

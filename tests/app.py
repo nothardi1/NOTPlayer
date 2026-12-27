@@ -16,9 +16,9 @@ class Model(http.server.BaseHTTPRequestHandler):
         Model.calls += 1
         if Model.calls == 1:
             self.send_response(503); self.end_headers(); return
-        ask = json.loads(body['messages'][1]['content'])
-        lines = [{'i': x['i'], 't': 'دێڕی كوردی: ' + x['t']} for x in ask['translate']]
-        out = json.dumps({'choices': [{'message': {'content': '```json\n' + json.dumps(lines) + '\n```'}}]}).encode()
+        ask = [l.split('|', 1) for l in body['messages'][1]['content'].split('Translate:\n')[-1].splitlines()]
+        lines = '\n'.join(f'{i}|دێڕی كوردی: {t}' for i, t in ask)
+        out = json.dumps({'choices': [{'message': {'content': '```\n' + lines + '\n```'}}]}).encode()
         self.send_response(200); self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(out)
 for port, h in ((8931, functools.partial(Quiet, directory=str(site))), (8932, functools.partial(Quiet, directory=str(site))), (9100, Model)):
     threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', port), h).serve_forever, daemon=True).start()

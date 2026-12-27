@@ -34,6 +34,7 @@
     if (!m) return;
     e.stopImmediatePropagation();
     if (m.type === 'show') apply(m);
+    else if (m.type === 'patch') patch(m);
     else if (isTop) onTop(m);
   }, true);
 
@@ -155,7 +156,7 @@
 
   // ------------------------------------------------------ drawing subtitles
   let cues = [], opts = { size: 1, shift: 0, position: 8 }, timer = 0;
-  let host = null, box = null, line = null, ownTrack = null, fontReady = false, current = null;
+  let host = null, box = null, line = null, ownTrack = null, ownCues = [], fontReady = false, current = null;
 
   function apply(m) {
     if (isTop) shown = m;
@@ -174,6 +175,17 @@
     if (cues.length && !timer) timer = setInterval(draw, 100);
     if (!cues.length) { clearInterval(timer); timer = 0; host?.remove(); }
     else draw();
+  }
+
+  /** New text for single lines. Cheap enough to do while the film plays. */
+  function patch(m) {
+    toChildren(m);
+    for (const [i, text] of m.lines) {
+      if (!cues[i]) continue;
+      cues[i].text = text;
+      if (ownCues[i]) ownCues[i].text = nativeText(text);
+    }
+    if (cues.length) draw();
   }
 
   function textAt(ms) {
@@ -218,14 +230,16 @@
     if (text !== current) { line.textContent = text; current = text; }
   }
 
+  const nativeText = (t) => (/[\u0600-\u06ff]/.test(t) ? '\u202B' + t.replace(/\n/g, '\n\u202B') : t);
   function nativeTrack() {
     if (ownTrack) return;
     ownTrack = main.addTextTrack('subtitles', 'کوردی', 'ckb');
-    for (const c of cues) {
+    for (const [i, c] of cues.entries()) {
       try {
-        const cue = new VTTCue((c.start + opts.shift) / 1000, (c.end + opts.shift) / 1000, /[\u0600-\u06ff]/.test(c.text) ? '\u202B' + c.text.replace(/\n/g, '\n\u202B') : c.text);
+        const cue = new VTTCue((c.start + opts.shift) / 1000, (c.end + opts.shift) / 1000, nativeText(c.text));
         cue.line = -2;
         ownTrack.addCue(cue);
+        ownCues[i] = cue;
       } catch {}
     }
     ownTrack.mode = 'showing';
@@ -236,6 +250,7 @@
     while (ownTrack.cues && ownTrack.cues.length) ownTrack.removeCue(ownTrack.cues[0]);
     ownTrack.mode = 'disabled';
     ownTrack = null;
+    ownCues = [];
   }
 
   // -------------------------------------------------- questions from the app
@@ -244,6 +259,7 @@
     status: () => ({ video, tracks: [...tracks].map(([id, t]) => ({ id, label: t.label, lang: t.lang, count: count(t) })) }),
     track: (id) => tracks.get(id) || null,
     show: (m) => { apply({ type: 'show', cues: m.cues, opts: m.opts, font: m.font }); return true; },
+    patch: (lines) => { patch({ type: 'patch', lines }); return true; },
     names: () => {
       const classes = new Set(), ids = new Set();
       for (const el of document.querySelectorAll('[class],[id]')) {
