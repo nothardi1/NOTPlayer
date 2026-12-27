@@ -214,6 +214,11 @@ def probe():
               return {url:location.href,title:document.title.slice(0,60),nodes:all.length,shadow:all.filter(e=>e.shadowRoot).length,frames:document.querySelectorAll('iframe').length,links:all.filter(e=>e.matches('a[href]')).length,
                 inputs:all.filter(e=>e.matches('input,textarea,[contenteditable]')).slice(0,6).map(cut), search:all.filter(e=>!e.matches('input,path,style,script,meta,link')&&S.test(at(e))).slice(0,9).map(cut),
                 hits:all.filter(e=>e.matches('a[href]')&&/love/i.test(e.textContent+e.href)).slice(0,2).map(e=>e.outerHTML.replace(/<svg.*?<\/svg>/gs,'').slice(0,900)), words:document.body.innerText.replace(/\s+/g,' ').slice(0,260)}})()"""), ensure_ascii=False), flush=True)
+            reader = (site.parents[1] / 'crates/core/src/reader.js').read_text('utf-8'); do = lambda c: p.js('(()=>{' + reader + '\nreturn window[CH].' + c + '})()')
+            for n in range(3):
+                step = do("ask('love')"); time.sleep(3.5); print('  STEP', n, step, json.dumps(do("look('love')")), json.dumps(p.js("[...document.querySelectorAll('input')].filter(e=>!/checkbox|radio|hidden/.test(e.type)).slice(0,4).map(e=>e.outerHTML.slice(0,200)+' = '+e.value)"), ensure_ascii=False), flush=True)
+                if step == 'typed': break
+            print('  CARDS', json.dumps(p.js(r"""[...document.querySelectorAll('a[href]')].filter(a=>/love/i.test(a.textContent)&&!/popular_search/.test(a.outerHTML)).slice(0,2).map(a=>{let c=a;for(let i=0;i<4&&!c.querySelector('img');i++)c=c.parentElement;return c.outerHTML.replace(/<svg.*?<\/svg>/gs,'').replace(/class="[^"]*"/g,'').slice(0,1300)})"""), ensure_ascii=False), flush=True)
         except Exception as e: print('PROBE', url, 'failed', str(e)[:200], flush=True)
 def shared():
     """A new user without any key: the server named in the live list has to translate."""

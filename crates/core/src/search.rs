@@ -75,7 +75,7 @@ pub fn by_hand(page: &mut dyn Page, site: &str, known: &str, words: &str, cache:
     }
     let (begin, mut asked, mut typed) = (Instant::now(), (!known.is_empty()).then(Instant::now), false);
     let (mut before, mut steps, mut read_at) = (Look::default(), 0, 0);
-    let mut by_address = true;
+    let (mut by_address, mut again) = (true, false);
     while begin.elapsed() < LIMIT_BY_HAND && go_on() {
         std::thread::sleep(Duration::from_millis(350));
         let Some(now) = ask::<Look>(page, &format!("look({said})")) else { continue };
@@ -103,6 +103,12 @@ pub fn by_hand(page: &mut dyn Page, site: &str, known: &str, words: &str, cache:
                 if typed {
                     if learn(&base, &at, words, cache) {
                         answer.page = at.into();
+                    } else if !again {
+                        // Typed into a page that was not awake yet.
+                        again = true;
+                        asked = Some(Instant::now());
+                        let _: Option<String> = ask(page, &format!("ask({said})"));
+                        continue;
                     }
                     break;
                 }
