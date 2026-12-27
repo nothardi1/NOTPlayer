@@ -1,5 +1,7 @@
-//! Looks for a film in one site by using the site's own search page. Where its
-//! answer cannot be read, the viewer gets that page's address to open instead.
+//! Looks for a film in one site by using the site's own search. First by asking
+//! for its page of results, which is quick. Many sites only build that page with
+//! scripts, so then a hidden web view opens the site and types into its search
+//! box. If that finds nothing either, the viewer can open the site's search.
 
 use crate::{http, titles::{plain, read, sel, text_of, understand, Facts, Title}};
 use regex::Regex;
@@ -10,13 +12,16 @@ use std::{
     fs,
     path::Path,
     sync::{LazyLock, Mutex},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use url::Url;
 
 const LIMIT: Duration = Duration::from_secs(12);
 const MAX_PAGE: u64 = 6 << 20;
 const MOST: usize = 14;
+const LIMIT_BY_HAND: Duration = Duration::from_secs(24);
+/// How long a finished page may still take to show its first result.
+const PATIENCE: Duration = Duration::from_secs(5);
 /// Asks for a page the way a browser does, and still says who it is.
 const HEADERS: &[(&str, &str)] = &[
     ("user-agent", concat!("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36 NOTPlayer/", env!("CARGO_PKG_VERSION"))),
@@ -31,11 +36,114 @@ pub struct Answer {
     pub found: Vec<Title>,
 }
 
-/// What is known about a site's search: an address with `{}` for the words.
+/// What is known about a site's search: an address with `{}` for the words,
+/// or `{%}` and `{-}` where spaces are written as `%20` and `-`.
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Known {
     address: String,
     at: u64,
+}
+
+/// A hidden web page that can be steered from here.
+pub trait Page {
+    fn open(&mut self, url: &str) -> std::result::Result<(), String>;
+    /// Runs a script and returns its result as JSON.
+    fn run(&mut self, script: &str) -> std::result::Result<String, String>;
+}
+
+fn ask<T: serde::de::DeserializeOwned>(page: &mut dyn Page, call: &str) -> Option<T> {
+    // The page may have moved on, so what the call needs comes with it every time.
+    let script = format!("(()=>{{{}\nreturn window[CH].{call}}})()", include_str!("reader.js"));
+    serde_json::from_str(&page.run(&script).ok()?).ok()
+}
+
+#[derive(Default, Deserialize)]
+struct Look {
+    url: String,
+    ready: bool,
+    links: usize,
+    hits: usize,
+}
+
+/// Searches in a hidden page. `known` is the address of the results, or empty if that is not known.
+pub fn by_hand(page: &mut dyn Page, site: &str, known: &str, words: &str, cache: &Path, go_on: &dyn Fn() -> bool) -> Answer {
+    let mut answer = Answer { page: known.into(), found: vec![] };
+    let Ok(base) = Url::parse(site) else { return answer };
+    let said = serde_json::Value::from(words.trim()).to_string();
+    if page.open(if known.is_empty() { site } else { known }).is_err() {
+        return answer;
+    }
+    let (begin, mut asked, mut typed) = (Instant::now(), (!known.is_empty()).then(Instant::now), false);
+    let (mut before, mut steps, mut read_at) = (Look::default(), 0, 0);
+    let mut by_address = true;
+    while begin.elapsed() < LIMIT_BY_HAND && go_on() {
+        std::thread::sleep(Duration::from_millis(350));
+        let Some(now) = ask::<Look>(page, &format!("look({said})")) else { continue };
+        let Some(at) = Url::parse(&now.url).ok().filter(|u| u.scheme().starts_with("http")) else { continue };
+        let calm = now.url == before.url && now.links == before.links;
+        if let Some(since) = asked {
+            // Read once it stands still, and again only if more has come.
+            if now.hits > 0 && calm && now.hits != read_at {
+                read_at = now.hits;
+                let html: String = ask(page, "html()").unwrap_or_default();
+                answer.found = results(&at, &at, &html, words);
+                if !answer.found.is_empty() {
+                    if typed {
+                        learn(&base, &at, words, cache);
+                        answer.page = at.into();
+                    }
+                    return answer;
+                }
+            }
+            if calm && now.ready && since.elapsed() > PATIENCE {
+                if typed {
+                    if learn(&base, &at, words, cache) {
+                        answer.page = at.into();
+                    }
+                    break;
+                }
+                // Some sites ignore the address and only answer to typing.
+                asked = None;
+                by_address = false;
+                let _ = page.open(site);
+            }
+        } else if (now.ready && calm) || (now.links > 10 && calm && begin.elapsed() > Duration::from_secs(5)) {
+            let html: String = ask(page, "html()").unwrap_or_default();
+            let pattern = by_address.then(|| discover(&at, &html, &mut |_| None)).flatten();
+            if let Some(address) = pattern.and_then(|p| { let a = fill(&p, words); remember(&base, cache, &p); a }) {
+                answer.page = address.to_string();
+                asked = Some(Instant::now());
+                let _ = page.open(address.as_str());
+            } else {
+                steps += 1;
+                let step: String = if steps < 6 { ask(page, &format!("ask({said})")).unwrap_or_default() } else { String::new() };
+                match step.as_str() {
+                    "typed" => (asked, typed) = (Some(Instant::now()), true),
+                    "opened" => {}
+                    link if link.starts_with("http") => drop(page.open(link)),
+                    // Perhaps it is still being built.
+                    _ if steps < 4 => std::thread::sleep(Duration::from_millis(700)),
+                    _ => break,
+                }
+            }
+        }
+        before = now;
+    }
+    answer
+}
+
+/// After typing, the address often shows how to ask next time.
+fn learn(base: &Url, at: &Url, words: &str, cache: &Path) -> bool {
+    let coded: String = url::form_urlencoded::byte_serialize(words.trim().as_bytes()).collect();
+    let forms = [(coded.clone(), "{}"), (coded.replace('+', "%20"), "{%}"), (coded.replace('+', "-"), "{-}")];
+    let Some((form, place)) = forms.iter().find(|f| at.as_str().contains(f.0.as_str())) else { return false };
+    let mut address = at.clone();
+    address.set_fragment(None);
+    let pattern = address.as_str().replacen(form.as_str(), place, 1);
+    if pattern.contains(place) {
+        remember(base, cache, &pattern);
+    }
+    true
 }
 
 /// `hint` is the search address from the list of sites, if its owner gave one.
@@ -49,7 +157,9 @@ pub fn search(site: &str, hint: &str, words: &str, cache: &Path) -> Answer {
 }
 
 fn fill(pattern: &str, words: &str) -> Option<Url> {
-    let coded: String = url::form_urlencoded::byte_serialize(words.as_bytes()).collect();
+    let coded: String = url::form_urlencoded::byte_serialize(words.trim().as_bytes()).collect();
+    // Learned from a site that writes spaces in its own way.
+    let pattern = &pattern.replace("{%}", &coded.replace('+', "%20")).replace("{-}", &coded.replace('+', "-"));
     // A plus sign only means a space after the question mark.
     let coded = if pattern.find('?').is_some_and(|q| q < pattern.find("{}").unwrap_or(0)) { coded } else { coded.replace('+', "%20") };
     Url::parse(&pattern.replace("{}", &coded)).ok().filter(|u| matches!(u.scheme(), "http" | "https"))
@@ -67,25 +177,35 @@ pub fn look_up(address: &str) -> Option<Title> {
 }
 
 // ------------------------------------------------------ finding a site's search
+static FILE: Mutex<()> = Mutex::new(());
+
+fn stored(cache: &Path) -> BTreeMap<String, Known> {
+    fs::read(cache.join("search.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+fn today() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+/// `pattern` is empty for a site where none was found.
+fn remember(base: &Url, cache: &Path, pattern: &str) {
+    let Some(host) = base.host_str() else { return };
+    let _one = FILE.lock();
+    let mut all = stored(cache);
+    all.insert(host.into(), Known { address: pattern.into(), at: today() });
+    let _ = fs::create_dir_all(cache);
+    let _ = fs::write(cache.join("search.json"), serde_json::to_vec(&all).unwrap_or_default());
+}
+
 fn pattern_of(base: &Url, cache: &Path) -> Option<String> {
-    static FILE: Mutex<()> = Mutex::new(());
     let host = base.host_str()?.to_owned();
-    let file = cache.join("search.json");
-    let load = || -> BTreeMap<String, Known> { fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() };
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let day = 24 * 3600;
-    let known = { let _one = FILE.lock(); load().remove(&host) };
-    if let Some(k) = known.filter(|k| now.saturating_sub(k.at) < if k.address.is_empty() { day } else { 14 * day }) {
+    let known = { let _one = FILE.lock(); stored(cache).remove(&host) };
+    if let Some(k) = known.filter(|k| today().saturating_sub(k.at) < if k.address.is_empty() { day } else { 14 * day }) {
         return Some(k.address).filter(|a| !a.is_empty());
     }
     // Being offline says nothing about the site, so it is not remembered.
     let (at, html) = http::get_page(base.as_str(), HEADERS, MAX_PAGE, LIMIT).ok()?;
     let found = discover(&at, &html, &mut |u| http::get_page(u, HEADERS, 200_000, LIMIT).ok().map(|p| p.1));
-    let _one = FILE.lock();
-    let mut all = load();
-    all.insert(host, Known { address: found.clone().unwrap_or_default(), at: now });
-    let _ = fs::create_dir_all(cache);
-    let _ = fs::write(&file, serde_json::to_vec(&all).unwrap_or_default());
+    remember(base, cache, found.as_deref().unwrap_or_default());
     found
 }
 
@@ -127,7 +247,9 @@ fn discover(at: &Url, html: &str, get: &mut dyn FnMut(&str) -> Option<String>) -
     if let Some(link) = doc.select(&sel("link[rel='search'][href]")).next().and_then(|l| at.join(l.attr("href")?).ok()) {
         static TEMPLATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"template="(https?://[^"]{1,400}\{searchTerms\}[^"]{0,200})""#).unwrap());
         if let Some(c) = get(link.as_str()).as_deref().and_then(|t| TEMPLATE.captures(t)) {
-            return Some(c[1].replace("&amp;", "&").replace("{searchTerms}", "{}"));
+            // Parts with a question mark may be left out.
+            static OPTIONAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[?&][^&{}=]+=\{[^}]*\?\}").unwrap());
+            return Some(OPTIONAL.replace_all(&c[1].replace("&amp;", "&").replace("{searchTerms}", "{}"), "").into_owned());
         }
     }
     html.contains("/wp-content/").then(|| at.join("/").ok()).flatten().map(|h| format!("{h}?s={{}}"))
@@ -159,7 +281,7 @@ fn results(at: &Url, asked: &Url, html: &str, words: &str) -> Vec<Title> {
     }
     static NOT_FILMS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?i)/(?:tags?|categor(?:y|ies)|genres?|authors?|page|login|register|sign-?(?:in|up)|wp-[a-z]+|feed|years?|countr(?:y|ies)|actors?|directors?|cast|persons?|people|search|results|channel|user)(?:/|$)|/@").unwrap());
-    let (img, heading, link) = (sel("img, source"), sel("h1, h2, h3, h4, h5, h6"), sel("a[href]"));
+    let (img, heading, link) = (sel("img, source, [style*='url(']"), sel("h1, h2, h3, h4, h5, h6"), sel("a[href]"));
     let site = |u: &Url| u.host_str().map(|h| h.trim_start_matches("www.").to_owned()).unwrap_or_default();
     let home = site(at);
     let mut order: Vec<String> = vec![];
@@ -233,6 +355,10 @@ fn nearby(a: ElementRef, at: &Url, img: &Selector, link: &Selector) -> Option<St
 
 /// Pictures that load late keep their real address in another attribute.
 fn picture(i: &ElementRef, at: &Url) -> Option<String> {
+    static BACKGROUND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"url\(\s*["']?([^"')]+)"#).unwrap());
+    if let Some(c) = i.attr("style").and_then(|s| BACKGROUND.captures(s)) {
+        return at.join(&c[1]).ok().filter(|u| matches!(u.scheme(), "http" | "https") && u.as_str().len() < 1500).map(String::from);
+    }
     ["data-src", "data-lazy-src", "data-original", "data-srcset", "data-lazy-srcset", "src", "srcset"].iter().find_map(|k| {
         let first = i.attr(k)?.trim().split([' ', ',']).next()?;
         let low = first.to_lowercase();
@@ -262,10 +388,12 @@ mod tests {
         assert_eq!(of(r#"<form method=post><input type=search name=x></form><form action="/find" method="GET"><input type=hidden name=type value="film b"><input name="q" type="text"></form>"#).unwrap(), "https://films.example/find?type=film+b&q={}");
         assert_eq!(of(r#"<form class="newsletter"><input type=text name=email></form><script type="application/ld+json">{"potentialAction":{"target":{"@type":"EntryPoint","urlTemplate":"https:\/\/films.example\/search\/{search_term_string}"}}}</script>"#).unwrap(), "https://films.example/search/{}");
         assert_eq!(of(r#"<link href="/wp-content/a.css">"#).unwrap(), "https://films.example/?s={}");
-        assert_eq!(discover(&at, r#"<link rel="search" href="/os.xml">"#, &mut |u| (u == "https://films.example/os.xml").then(|| r#"<Url type="text/html" template="https://films.example/r?a=1&amp;q={searchTerms}"/>"#.into())).unwrap(), "https://films.example/r?a=1&q={}");
+        assert_eq!(discover(&at, r#"<link rel="search" href="/os.xml">"#, &mut |u| (u == "https://films.example/os.xml").then(|| r#"<Url type="text/html" template="https://films.example/r?a=1&amp;q={searchTerms}&amp;page={startPage?}"/>"#.into())).unwrap(), "https://films.example/r?a=1&q={}");
         assert_eq!(of("<p>nothing</p>"), None);
         assert_eq!(fill("https://a.example/s/{}", "night train").unwrap().as_str(), "https://a.example/s/night%20train");
         assert_eq!(fill("https://a.example/?q={}", "شەو & x").unwrap().query().unwrap(), "q=%D8%B4%DB%95%D9%88+%26+x");
+        assert_eq!(fill("https://a.example/?q={%}", "night train").unwrap().query().unwrap(), "q=night%20train");
+        assert_eq!(fill("https://a.example/find-{-}", "night train").unwrap().path(), "/find-night-train");
         assert_eq!(fill("javascript:{}", "x"), None);
     }
 
@@ -284,8 +412,46 @@ mod tests {
         // The name can be in Kurdish while the address has the English one.
         assert_eq!(found(r#"<a href="/film/night-train"><img src="/p/3.jpg"><b>شەمەندەفەری شەو</b></a>"#, "night train")[0].0, "شەمەندەفەری شەو");
         assert_eq!(found(r#"<a href="/film/3"><img src="/p/3.jpg" alt="شەوي درێژ"></a>"#, "شەوی").len(), 1);
+        assert_eq!(found(r#"<a href="/f/4"><i style="background-image: url('/p/4.jpg')"></i>Night</a>"#, "night")[0].2, "/p/4.jpg");
         assert!(found("<a href=/x>something</a>", "night").is_empty());
         assert!(found("", "the").is_empty());
+    }
+
+    /// A site that only works with scripts: a button shows the search box, and typing changes the page.
+    struct Scripted { step: usize, looks: usize, opened: Vec<String> }
+    impl Page for Scripted {
+        fn open(&mut self, url: &str) -> std::result::Result<(), String> {
+            self.opened.push(url.into());
+            (self.step, self.looks) = (if url.contains("find=") { 2 } else { 0 }, 0);
+            Ok(())
+        }
+        fn run(&mut self, script: &str) -> std::result::Result<String, String> {
+            let call = script.rsplit("window[CH].").next().unwrap();
+            let url = if self.step == 2 { "https://js.example/r?find=night+train#top" } else { "https://js.example/" };
+            Ok(if call.starts_with("look(\"night train\")") {
+                self.looks += 1;
+                format!(r#"{{"url":"{url}","ready":true,"links":9,"hits":{}}}"#, if self.step == 2 && self.looks > 1 { 1 } else { 0 })
+            } else if call.starts_with("ask(") {
+                (self.step, self.looks) = (self.step + 1, 0);
+                if self.step == 1 { "\"opened\"".into() } else { "\"typed\"".into() }
+            } else {
+                serde_json::json!(if self.step == 2 { "<a href='/f/1'><img src='/1.jpg' alt='Night Train'></a>" } else { "<p>start" }).to_string()
+            })
+        }
+    }
+
+    #[test]
+    fn searches_by_hand_and_learns_the_address() {
+        let dir = std::env::temp_dir().join(format!("np-hand-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut page = Scripted { step: 0, looks: 0, opened: vec![] };
+        let a = by_hand(&mut page, "https://js.example/", "", " night train", &dir, &|| true);
+        assert_eq!((a.found.len(), a.found[0].url.as_str(), a.page.as_str()), (1, "https://js.example/f/1", "https://js.example/r?find=night+train#top"));
+        let known = pattern_of(&Url::parse("https://js.example/").unwrap(), &dir).unwrap();
+        assert_eq!(known, "https://js.example/r?find={}");
+        let a = by_hand(&mut page, "https://js.example/", fill(&known, "night train").unwrap().as_str(), "night train", &dir, &|| true);
+        assert_eq!((a.found.len(), page.opened.last().unwrap().as_str()), (1, "https://js.example/r?find=night+train"));
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! placed exactly where the interface leaves room for it.
 
 use crate::{page_script, send, tidy_page, App, Bounds};
-use notplayer_core::shield::Verdict;
+use notplayer_core::{search::Page, shield::Verdict};
 use serde_json::json;
 use std::{
     fs,
@@ -70,18 +70,84 @@ pub fn open(app: &AppHandle, url: Url, bounds: Bounds) -> Result<(), String> {
             LogicalSize::new(bounds.width, bounds.height),
         )
         .map_err(text)?;
+    let pages = app.state::<Browser>().0.clone();
+    filter(app, &v, Arc::new(move || pages.lock().unwrap().page.clone()), false)?;
+    v.navigate(url).map_err(text)
+}
+
+/// Puts the ad filter in front of everything the view loads.
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn filter(app: &AppHandle, v: &Webview, at: Arc<dyn Fn() -> String + Send + Sync>, hidden: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
         let (done, ready) = mpsc::channel();
         let handle = app.clone();
         v.with_webview(move |w| {
-            let r = unsafe { crate::webview2::install(&handle, w.controller(), w.environment()) };
+            let r = unsafe { crate::webview2::install(&handle, at, hidden, w.controller(), w.environment()) };
             let _ = done.send(r.map_err(|e| e.to_string()));
         })
-        .map_err(text)?;
+        .map_err(|e| e.to_string())?;
         ready.recv_timeout(Duration::from_secs(10)).map_err(|e| e.to_string())??;
     }
-    v.navigate(url).map_err(text)
+    Ok(())
+}
+
+/// A page nobody sees, in which the app searches a site. It goes away with this value.
+pub struct Reader {
+    app: AppHandle,
+    label: String,
+    page: Arc<Mutex<String>>,
+}
+
+impl Reader {
+    pub fn new(app: &AppHandle, id: u32) -> Self {
+        Self { app: app.clone(), label: format!("reader-{id}"), page: Arc::default() }
+    }
+
+    fn make(&self) -> Result<Webview, String> {
+        let (page, shield) = (self.page.clone(), self.app.state::<App>().shield.clone());
+        let builder = WebviewBuilder::new(&self.label, WebviewUrl::External(blank()))
+            .focused(false)
+            .on_navigation(move |url| {
+                let mut at = page.lock().unwrap();
+                let fine = matches!(url.scheme(), "http" | "https") && (at.is_empty() || shield.check(url.as_str(), &at, "popup") == Verdict::Allow);
+                if fine {
+                    *at = url.to_string();
+                }
+                fine || url.as_str() == "about:blank"
+            })
+            .on_new_window(|_, _| NewWindowResponse::Deny)
+            .on_permission_request(|_, _| PermissionResponse::Deny);
+        let window = self.app.get_window("main").ok_or("no window")?;
+        // Beside the window, not hidden: hidden pages are put to sleep.
+        let v = window.add_child(builder, LogicalPosition::new(-6000.0, 0.0), LogicalSize::new(1280.0, 900.0)).map_err(|e| e.to_string())?;
+        let page = self.page.clone();
+        filter(&self.app, &v, Arc::new(move || page.lock().unwrap().clone()), true)?;
+        Ok(v)
+    }
+}
+
+impl Page for Reader {
+    fn open(&mut self, url: &str) -> Result<(), String> {
+        let url: Url = url.parse().map_err(|_| "not a web address")?;
+        let v = match self.app.get_webview(&self.label) {
+            Some(v) => v,
+            None => self.make()?,
+        };
+        self.page.lock().unwrap().clear();
+        v.navigate(url).map_err(|e| e.to_string())
+    }
+    fn run(&mut self, script: &str) -> Result<String, String> {
+        run(&self.app.get_webview(&self.label).ok_or("no page")?, script)
+    }
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        if let Some(v) = self.app.get_webview(&self.label) {
+            let _ = v.close();
+        }
+    }
 }
 
 fn build(app: &AppHandle) -> WebviewBuilder<tauri::Wry> {
@@ -180,11 +246,6 @@ pub fn on_fullscreen(app: &AppHandle, full: bool) {
     send(app, "browser", json!({ "type": "fullscreen", "on": full }));
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
-pub fn page_url(app: &AppHandle) -> String {
-    app.state::<Browser>().0.lock().unwrap().page.clone()
-}
-
 pub fn set_bounds(app: &AppHandle, bounds: Bounds) -> Result<(), String> {
     let full = {
         let state = app.state::<Browser>();
@@ -217,7 +278,10 @@ pub fn close(app: &AppHandle) -> Result<(), String> {
 }
 
 pub fn eval(app: &AppHandle, script: &str) -> Result<String, String> {
-    let v = view(app).ok_or("no page is open")?;
+    run(&view(app).ok_or("no page is open")?, script)
+}
+
+fn run(v: &Webview, script: &str) -> Result<String, String> {
     let (tx, rx) = mpsc::channel();
     v.eval_with_callback(script, move |r| {
         let _ = tx.send(r);

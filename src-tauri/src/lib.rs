@@ -29,7 +29,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicU64, AtomicUsize, Ordering},
-        Arc, Mutex, OnceLock,
+        Arc, Condvar, Mutex, OnceLock,
     },
 };
 use tauri::{ipc::InvokeBody, AppHandle, Emitter, Manager, State};
@@ -61,6 +61,10 @@ pub struct App {
     /// One exchange with the server at a time.
     syncing: Mutex<()>,
     account_file: PathBuf,
+    /// Numbers of the hidden pages that are free for searching.
+    readers: (Mutex<Vec<u32>>, Condvar),
+    /// The newest search; work for older ones stops.
+    search: AtomicU64,
     /// Name of the hidden object `page.js` puts on each page. New every start.
     channel: String,
 }
@@ -235,10 +239,34 @@ async fn picture(handle: AppHandle, url: String, page: String) -> Reply<Option<S
     aside(handle, move |app| icons::picture(&url, &page, &app.cache_dir.join("pictures"))).await
 }
 
-/// Looks for a name in one site.
+/// Looks for a name in one site. `turn` is a number that grows with every new
+/// search, so that work for an old one can stop.
 #[tauri::command]
-async fn search_site(handle: AppHandle, url: String, hint: String, words: String) -> Reply<search::Answer> {
-    aside(handle, move |app| search::search(&url, &hint, &words, &app.cache_dir)).await
+async fn search_site(handle: AppHandle, url: String, hint: String, words: String, turn: u64) -> Reply<search::Answer> {
+    let owner = handle.clone();
+    aside(handle, move |app| {
+        app.search.fetch_max(turn, Ordering::SeqCst);
+        let go_on = || app.search.load(Ordering::SeqCst) == turn;
+        let quick = search::search(&url, &hint, &words, &app.cache_dir);
+        if !quick.found.is_empty() {
+            return quick;
+        }
+        let (free, freed) = &app.readers;
+        let mut ids = free.lock().unwrap();
+        while ids.is_empty() {
+            ids = freed.wait(ids).unwrap();
+        }
+        let id = ids.pop().unwrap_or_default();
+        drop(ids);
+        let answer = if go_on() {
+            search::by_hand(&mut browser::Reader::new(&owner, id), &url, &quick.page, &words, &app.cache_dir, &go_on)
+        } else {
+            quick
+        };
+        free.lock().unwrap().push(id);
+        freed.notify_one();
+        answer
+    }).await
 }
 
 #[tauri::command]
@@ -612,6 +640,9 @@ pub fn run() {
                 account: Mutex::new(settings::read(&account_file)),
                 syncing: Mutex::new(()),
                 account_file,
+                // Each is a whole web page in memory, and phones have less of it.
+                readers: (Mutex::new(if cfg!(target_os = "android") { vec![0, 1] } else { vec![0, 1, 2, 3] }), Condvar::new()),
+                search: AtomicU64::new(0),
                 job: AtomicU64::new(0),
                 focus: AtomicUsize::new(0),
                 channel: format!("__np_{}", uuid::Uuid::new_v4().simple()),

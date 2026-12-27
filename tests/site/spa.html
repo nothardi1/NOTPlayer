@@ -1,0 +1,17 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>Scripted</title><div id="app"></div>
+<script>
+// Like many film sites: nothing can be read without running this, and the search box hides behind a button.
+setTimeout(() => {
+  app.innerHTML = '<header><a href="/">Home</a> <button aria-label="Open search">o</button></header><main><a href="/popular">Popular</a></main>';
+  document.querySelector('button').onclick = () => {
+    if (document.querySelector('input')) return;
+    const i = Object.assign(document.createElement('input'), { placeholder: 'Search films' });
+    i.onkeydown = (e) => {
+      if (e.key !== 'Enter') return;
+      history.pushState({}, '', location.pathname + '?name=' + encodeURIComponent(i.value));
+      setTimeout(() => { document.querySelector('main').innerHTML = '<a href="/night-train-s1e2.html"><img src="/poster.png"><h3>Night Train S01E02</h3></a><a href="/x.html"><img src="/poster.png"><h3>Other</h3></a>'; }, 700);
+    };
+    document.querySelector('header').append(i);
+  };
+}, 600);
+</script>

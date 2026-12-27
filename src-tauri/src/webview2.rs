@@ -16,10 +16,20 @@ use windows::{
     Win32::UI::Shell::SHCreateMemStream,
 };
 
+/// The address of the page a web view shows.
+pub type Where = Arc<dyn Fn() -> String + Send + Sync>;
+
+/// A picture of a single clear dot.
+const DOT: &[u8] = b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\0\0\0!\xf9\x04\x01\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;";
+
+/// `hidden` is for pages nobody looks at: they load no pictures, films or fonts.
+///
 /// # Safety
 /// Must run on the thread that owns the web view.
 pub unsafe fn install(
     app: &AppHandle,
+    at: Where,
+    hidden: bool,
     controller: ICoreWebView2Controller,
     env: ICoreWebView2Environment,
 ) -> windows::core::Result<()> {
@@ -38,16 +48,22 @@ pub unsafe fn install(
         Err(_) => core.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?,
     }
 
-    let (handle, filter) = (app.clone(), shield.clone());
+    let (place, filter) = (at.clone(), shield.clone());
     core.add_WebResourceRequested(
         &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
             let Some(args) = args else { return Ok(()) };
             let request = args.Request()?;
             let url = read(|p| request.Uri(p))?;
-            let page = browser::page_url(&handle);
+            let page = place();
             let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
             args.ResourceContext(&mut context)?;
-            let answer = match filter.check(&url, &page, kind(context, &url, &page)) {
+            let kind = kind(context, &url, &page);
+            let answer = match filter.check(&url, &page, kind) {
+                // Not simply refused, because pages then put another picture in its place.
+                Verdict::Allow if hidden && kind == "image" => {
+                    SHCreateMemStream(Some(DOT)).and_then(|b| env.CreateWebResourceResponse(&b, 200, w!("OK"), w!("Content-Type: image/gif")).ok())
+                }
+                Verdict::Allow if hidden && matches!(kind, "media" | "font") => None,
                 Verdict::Allow => return Ok(()),
                 Verdict::Replace(data) => data_parts(&data).and_then(|(mime, body)| {
                     let headers = format!("Content-Type: {mime}\nAccess-Control-Allow-Origin: *");
@@ -67,27 +83,30 @@ pub unsafe fn install(
 
     // Site fixes stay registered, so each site is added once per run.
     let seen: Rc<RefCell<HashSet<String>>> = Rc::default();
-    let (handle, filter, known) = (app.clone(), shield.clone(), seen.clone());
+    let (place, filter, known) = (at.clone(), shield.clone(), seen.clone());
     core.add_NavigationStarting(
         &NavigationStartingEventHandler::create(Box::new(move |core, args| {
             if let (Some(core), Some(args)) = (core, args) {
-                add_fixes(&handle, &filter, &known, &core, &read(|p| args.Uri(p))?);
+                add_fixes(&place(), &filter, &known, &core, &read(|p| args.Uri(p))?);
             }
             Ok(())
         })),
         &mut token,
     )?;
-    let (handle, filter, known) = (app.clone(), shield, seen);
+    let (place, filter, known) = (at, shield, seen);
     core.add_FrameNavigationStarting(
         &NavigationStartingEventHandler::create(Box::new(move |core, args| {
             if let (Some(core), Some(args)) = (core, args) {
-                add_fixes(&handle, &filter, &known, &core, &read(|p| args.Uri(p))?);
+                add_fixes(&place(), &filter, &known, &core, &read(|p| args.Uri(p))?);
             }
             Ok(())
         })),
         &mut token,
     )?;
 
+    if hidden {
+        return Ok(());
+    }
     let handle = app.clone();
     core.add_ContainsFullScreenElementChanged(
         &ContainsFullScreenElementChangedEventHandler::create(Box::new(move |core, _| {
@@ -106,7 +125,7 @@ pub unsafe fn install(
 }
 
 unsafe fn add_fixes(
-    app: &AppHandle,
+    page: &str,
     shield: &Arc<Shield>,
     known: &Rc<RefCell<HashSet<String>>>,
     core: &ICoreWebView2,
@@ -117,8 +136,7 @@ unsafe fn add_fixes(
         return;
     }
     let Some(host) = host_of(url) else { return };
-    let page = browser::page_url(app);
-    let script = shield.page_script(url, if page.is_empty() { url } else { &page });
+    let script = shield.page_script(url, if page.is_empty() { url } else { page });
     if script.is_empty() || !known.borrow_mut().insert(host) {
         return;
     }

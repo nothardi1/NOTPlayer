@@ -7,7 +7,10 @@ use jni::{
     sys::{jboolean, jstring},
     JNIEnv,
 };
-use notplayer_core::shield::{Shield, Verdict};
+use notplayer_core::{
+    search::Page,
+    shield::{Shield, Verdict},
+};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Manager, Url, Wry};
 use tauri_plugin_npbrowser::AndroidBrowser;
@@ -73,6 +76,27 @@ pub fn eval(app: &AppHandle, script: &str) -> Result<String, String> {
 }
 pub fn save_text(app: &AppHandle, name: &str, text: &str) -> Result<String, String> {
     inner(app).save_text(name, text)
+}
+
+/// A page nobody sees, in which the app searches a site. It goes away with this value.
+pub struct Reader(AppHandle, u32);
+impl Reader {
+    pub fn new(app: &AppHandle, id: u32) -> Self {
+        Self(app.clone(), id)
+    }
+}
+impl Page for Reader {
+    fn open(&mut self, url: &str) -> Result<(), String> {
+        inner(&self.0).reader_open(self.1, url)
+    }
+    fn run(&mut self, script: &str) -> Result<String, String> {
+        inner(&self.0).reader_run(self.1, script)
+    }
+}
+impl Drop for Reader {
+    fn drop(&mut self) {
+        let _ = inner(&self.0).reader_close(self.1);
+    }
 }
 
 /// Dark or light clock and battery icons, to match the theme behind them.

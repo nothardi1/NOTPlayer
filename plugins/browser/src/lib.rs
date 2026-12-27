@@ -75,6 +75,20 @@ impl<R: Runtime> AndroidBrowser<R> {
         Ok(v.value.unwrap_or_else(|| "null".into()))
     }
 
+    /// Hidden pages for searching sites, each with a number.
+    pub fn reader_open(&self, id: u32, url: &str) -> Result<(), String> {
+        self.call::<serde_json::Value>("readerOpen", serde_json::json!({ "id": id, "url": url })).map(drop)
+    }
+
+    pub fn reader_run(&self, id: u32, script: &str) -> Result<String, String> {
+        let v: Value = self.call("readerRun", serde_json::json!({ "id": id, "script": script }))?;
+        Ok(v.value.unwrap_or_else(|| "null".into()))
+    }
+
+    pub fn reader_close(&self, id: u32) -> Result<(), String> {
+        self.call::<serde_json::Value>("readerClose", serde_json::json!({ "id": id })).map(drop)
+    }
+
     pub fn set_light(&self, light: bool) -> Result<(), String> {
         self.call::<serde_json::Value>("theme", serde_json::json!({ "light": light })).map(drop)
     }

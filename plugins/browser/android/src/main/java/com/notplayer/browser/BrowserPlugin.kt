@@ -23,6 +23,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -98,6 +99,13 @@ class ThemeArgs {
 @InvokeArg
 class VisitArgs {
     lateinit var url: String
+}
+
+@InvokeArg
+class ReaderArgs {
+    var id: Int = 0
+    var url: String = ""
+    var script: String = ""
 }
 
 @InvokeArg
@@ -216,6 +224,105 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
                     invoke.resolve(answer)
                 }
             }
+        }
+    }
+
+    /** Hidden pages in which the app searches sites. */
+    private val readers = HashMap<Int, WebView>()
+
+    @Command
+    fun readerOpen(invoke: Invoke) {
+        val args = invoke.parseArgs(ReaderArgs::class.java)
+        activity.runOnUiThread {
+            val w = readers.getOrPut(args.id) { reader() }
+            (w.webViewClient as? ReaderClient)?.page = args.url
+            w.loadUrl(args.url)
+            invoke.resolve()
+        }
+    }
+
+    @Command
+    fun readerRun(invoke: Invoke) {
+        val args = invoke.parseArgs(ReaderArgs::class.java)
+        activity.runOnUiThread {
+            val w = readers[args.id]
+            if (w == null) {
+                invoke.reject("no page")
+            } else {
+                w.evaluateJavascript(args.script) { result ->
+                    val answer = JSObject()
+                    answer.put("value", result ?: "null")
+                    invoke.resolve(answer)
+                }
+            }
+        }
+    }
+
+    @Command
+    fun readerClose(invoke: Invoke) {
+        val args = invoke.parseArgs(ReaderArgs::class.java)
+        activity.runOnUiThread {
+            readers.remove(args.id)?.let { discard(it) }
+            invoke.resolve()
+        }
+    }
+
+    private fun discard(w: WebView) {
+        w.stopLoading()
+        (w.parent as? ViewGroup)?.removeView(w)
+        w.destroy()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun reader(): WebView {
+        val w = WebView(activity)
+        with(w.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            // Nobody sees the pictures, and their addresses are known without them.
+            blockNetworkImage = true
+            mediaPlaybackRequiresUserGesture = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            allowFileAccess = false
+            allowContentAccess = false
+        }
+        w.webViewClient = ReaderClient()
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+            override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean { result.cancel(); return true }
+            override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean { result.cancel(); return true }
+            override fun onJsBeforeUnload(view: WebView, url: String, message: String, result: JsResult): Boolean { result.confirm(); return true }
+        }
+        w.isFocusable = false
+        // Below everything else. A view that is not in the window at all would not lay out its page.
+        val d = activity.resources.displayMetrics.density
+        activity.findViewById<ViewGroup>(android.R.id.content).addView(w, 0, FrameLayout.LayoutParams((412 * d).toInt(), (860 * d).toInt()))
+        return w
+    }
+
+    private inner class ReaderClient : WebViewClient() {
+        @Volatile var page = ""
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url
+            if (url.scheme != "http" && url.scheme != "https") return true
+            if (!request.isForMainFrame) return false
+            if (Shield.instead(url.toString(), page, "popup") != null) return true
+            page = url.toString()
+            return false
+        }
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            val kind = kindOf(request)
+            if (kind == "media" || kind == "font") return nothing()
+            return filtered(request.url.toString(), page, kind)
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+            readers.values.remove(view)
+            discard(view)
+            return true
         }
     }
 
@@ -340,7 +447,7 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
     override fun onResume(activity: AppCompatActivity) {
         if (this.activity !== activity) {
             leaveFullscreen()
-            drop()
+            dropAll()
             show(activity)
         }
         web?.onResume()
@@ -366,7 +473,7 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         leaveFullscreen()
         installReceiver?.let { activity.unregisterReceiver(it) }
         installReceiver = null
-        drop()
+        dropAll()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -382,6 +489,13 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         if (now == sent) return
         sent = now
         send("insets", "top" to now[0], "bottom" to now[1], "left" to now[2], "right" to now[3])
+    }
+
+    /** The window goes away, and with it every page in it. */
+    private fun dropAll() {
+        readers.values.forEach { discard(it) }
+        readers.clear()
+        drop()
     }
 
     private fun drop() {
@@ -485,13 +599,7 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
             val url = request.url.toString()
             val kind = kindOf(request)
             if (kind == "subdocument") activity.runOnUiThread { web?.let { addFixes(it, url) } }
-            val instead = Shield.instead(url, page, kind) ?: return null
-            if (instead.isNotEmpty()) {
-                val body = Base64.decode(instead.substringAfter(";base64,"), Base64.DEFAULT)
-                val open = mapOf("Access-Control-Allow-Origin" to "*")
-                return WebResourceResponse(instead.substringAfter("data:").substringBefore(";"), "utf-8", 200, "OK", open, ByteArrayInputStream(body))
-            }
-            return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            return filtered(url, page, kind)
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
@@ -511,6 +619,17 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
             send("crashed", "url" to url)
             return true
         }
+    }
+
+    private fun nothing() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+    /** Null lets the request through. */
+    private fun filtered(url: String, page: String, kind: String): WebResourceResponse? {
+        val instead = Shield.instead(url, page, kind) ?: return null
+        if (instead.isEmpty()) return nothing()
+        val body = Base64.decode(instead.substringAfter(";base64,"), Base64.DEFAULT)
+        val open = mapOf("Access-Control-Allow-Origin" to "*")
+        return WebResourceResponse(instead.substringAfter("data:").substringBefore(";"), "utf-8", 200, "OK", open, ByteArrayInputStream(body))
     }
 
     private fun kindOf(request: WebResourceRequest): String {
