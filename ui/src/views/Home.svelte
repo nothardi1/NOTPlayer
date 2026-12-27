@@ -70,6 +70,13 @@
     </div>
   </section>
 
+  {#if app.noList}
+    <section class="offline">
+      <p>لیستی ماڵپەڕەکان دانەبەزی. هێڵی ئینتەرنێتەکەت بپشکنە.</p>
+      <button class="btn" onclick={() => app.refreshSites()}><Icon name="reload" size={18} /> دووبارە هەوڵ بدەوە</button>
+    </section>
+  {/if}
+
   {#each app.sections as section, n (n + section.title)}
     <section>
       <h2>{section.title}</h2>
@@ -133,6 +140,7 @@
   .parts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .parts button { min-height: 36px; padding: 0.1rem 0.8rem; border-radius: 10px; background: color-mix(in srgb, var(--ink) 12%, transparent); font-size: 0.92rem; font-weight: 600; }
   .parts button:hover { background: var(--sun); color: var(--on-sun); }
+  .offline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.8rem; padding: 1rem 1.2rem; border-radius: 18px; background: var(--card); }
   .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.85rem; }
   .head h2 { margin: 0; }
   ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0.7rem; }

@@ -43,7 +43,10 @@ export async function demo(cmd: string, args: Record<string, unknown>): Promise<
       const c = ['#0a6cc4', '#d8232a', '#f07f1c', '#ff0033', '#0d8a4f', '#6b2bd9', '#333', '#12a5b8'][at];
       return c ? `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="${c}"/><path d="M18 ${20 + at}h28M18 32h20M18 ${44 - at}h12" stroke="#fff" stroke-width="6"/></svg>`)}` : null;
     }
-    case 'sites_list': { const list = args.fresh ? sessionStorage.getItem('demo-sites') : null; return list ? JSON.parse(list) : null; }
+    case 'sites_list': {
+      if (sessionStorage.getItem('demo-offline')) { if (args.fresh) throw { code: 'network', detail: '' }; return null; }
+      return args.fresh ? JSON.parse(sessionStorage.getItem('demo-sites') ?? '{"sections":[{"title":"فیلم و زنجیرە","sites":[{"title":"Plex","url":"https://plex.example/","about":"فیلم و زنجیرە","parts":[{"title":"فیلم","url":"https://plex.example/m"}]},{"title":"Kurdmax","url":"https://kurdmax.example/"},{"title":"Viki","url":"https://viki.example/"}]}]}') : null;
+    }
     case 'update_check': return sessionStorage.getItem('demo-update') ? { version: '0.5.0', notes: 'خێراتر و جوانتر', size: 9e6 } : null;
     case 'update_install': for (let i = 1; i <= 8; i++) { await wait(150); send('update', { done: i, total: 8 }); } return;
     case 'browser_open':

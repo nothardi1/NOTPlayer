@@ -1,7 +1,6 @@
 import { api, asFailure, on } from './api';
 import { errorText } from './text';
 import type { AppInfo, Insets, Release, Section, Settings, ShieldStatus } from './types';
-import builtIn from './built-in.json';
 import { library } from './library.svelte';
 
 export type View = 'home' | 'list' | 'search' | 'browser' | 'player' | 'subs' | 'settings';
@@ -12,8 +11,10 @@ class AppState {
   settings = $state<Settings>(null!);
   shield = $state<ShieldStatus>({ enabled: true, blocked: 0, rulesReady: false, updated: null });
   offline = $state({ available: false, installed: false });
-  /** The home screen's sites, edited on the admin page. The built-in ones show until that list has loaded once. */
-  sections = $state.raw<Section[]>(builtIn.sections);
+  /** The home screen's sites: only those from the admin page. */
+  sections = $state.raw<Section[]>([]);
+  /** The list has not been loaded on this device yet, and could not be just now. */
+  noList = $state(false);
   /** The owner has set up a server that translates for everyone, so nobody needs a key. */
   shared = $state(false);
   ready = $state(false);
@@ -54,7 +55,7 @@ class AppState {
     look();
     setInterval(look, 6 * 3600_000);
     this.refreshSites();
-    window.addEventListener('focus', () => { this.refreshSites(); library.sync(); });
+    for (const when of ['focus', 'online']) window.addEventListener(when, () => { this.refreshSites(); library.sync(); });
   }
 
   /** GitHub itself passes on changes about every five minutes. */
@@ -64,6 +65,7 @@ class AppState {
     const list = await api.sites(true).catch(() => null);
     if (list) { this.sections = list.sections; this.shared = !!list.translator; }
     else this.#sitesAt = 0;
+    this.noList = !list && !this.sections.length;
   }
 
   /** The phone's back button, when the open page has nothing to go back to. */

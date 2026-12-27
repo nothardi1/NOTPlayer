@@ -5,7 +5,7 @@ A Kurdish (Sorani) app for watching on Windows and Android, written in Rust with
 - **Browser without ads.** Opens any website inside the app. Ads, trackers and pop-ups are blocked by the engine from the Brave browser with the EasyList and uBlock Origin lists, which also handle many "turn off your ad blocker" messages.
 - **Kurdish subtitles on any page.** Finds the English subtitles a site loads, translates them to Sorani and draws them over the video.
 - **Lists.** The last film or episode is on top of the home screen and goes on where it stopped. Films can be marked as watched or kept for later, with name, episode and picture found from the page or a pasted link. The app also counts the total watching time.
-- **One search for all sites.** Asks each site's own search page and shows the results together. Where a site's answer cannot be read, its search page opens instead.
+- **One search for all sites of the list.** Uses each site's own search, if needed by typing into it in a hidden page, and shows the results together. Where that finds nothing, one press opens the site's search. If the app does not find a site's search by itself, enter its address on the admin page.
 - **Player** for your own video files, with the same subtitle tools.
 - **Subtitle editor.** Open SRT, VTT, ASS or ZIP, translate, correct, and save as SRT.
 
@@ -26,7 +26,7 @@ A Kurdish (Sorani) app for watching on Windows and Android, written in Rust with
 
 ## The admin page
 
-`docs/admin` is a small website for adding, editing, sorting and removing the sites on the home screen. It saves to `data/sites.json`, which the app reads when it starts and when you come back to it. Changes reach everyone in about five minutes, without a new version.
+`docs/admin` is a small website for adding, editing, sorting and removing the sites on the home screen. It saves to `data/sites.json`, which the app reads when it starts and when you come back to it. The app contains no sites of its own. Changes reach everyone in about five minutes, without a new version.
 
 To put it online, open **Settings > Pages**, choose **Deploy from a branch**, branch `main`, folder `/docs`, and press **Save**. It is then at <https://nothardi1.github.io/NOTPlayer/admin/>.
 

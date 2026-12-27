@@ -39,7 +39,7 @@ try:
     run = lambda js: wd('POST', f'/session/{sid}/execute/async', {'script': 'const done=arguments[arguments.length-1];(async()=>{' + js + '})().then(r=>done({ok:r}),e=>done({err:e&&e.code?e:String(e)}))', 'args': []})
     call = lambda cmd, args='{}': run(f'return await window.__TAURI_INTERNALS__.invoke({json.dumps(cmd)},{args})')
     time.sleep(2)
-    check('interface loads', run("return document.querySelectorAll('.home .tile, .home article').length").get('ok', 0) > 0)
+    check('interface loads', run("return document.querySelectorAll('.home form').length").get('ok', 0) > 0)
     info = call('app_info'); check('commands answer', info.get('ok', {}).get('platform') == 'linux', info)
     s = call('settings_get')['ok']; s |= {'engine': 'compatible', 'baseUrl': 'http://127.0.0.1:9100/v1', 'model': 'test'}
     check('settings are stored', 'err' not in call('settings_set', json.dumps({'settings': s})) and call('settings_get')['ok']['model'] == 'test')

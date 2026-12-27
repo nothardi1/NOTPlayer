@@ -183,7 +183,7 @@ def real_sites():
     global app
     app = page('tauri.localhost', 60); wait(lambda: call('shield_status')['ok']['rulesReady'], 90); time.sleep(6); picture('home')
     # The list the app itself uses, or the addresses in the SITES variable.
-    chosen = os.environ.get('SITES', '').split() or [s['url'] for g in json.loads((site.parents[1] / 'ui/src/lib/built-in.json').read_text('utf-8'))['sections'] for s in g['sites']]
+    chosen = os.environ.get('SITES', '').split() or [s['url'] for g in json.loads((site.parents[1] / 'tests/sites.json').read_text('utf-8'))['sections'] for s in g['sites']]
     for url in dict.fromkeys(chosen):
         name = re.sub(r'\W+', '-', url.split('/', 2)[2].removeprefix('www.'))[:28].strip('-')
         try:
@@ -195,10 +195,10 @@ def real_sites():
             print('SITE', name, json.dumps(r, ensure_ascii=False), '| blocked:', call('shield_status')['ok']['blocked'], flush=True); picture('site-' + name)
         except Exception as e: print('SITE', name, 'did not open:', str(e)[:200], flush=True)
 def real_search():
-    """How the search does on the built-in sites, with a word that any of them should know."""
+    """How the search does on some well-known sites, with a word that any of them should know."""
     global app
     app = page('tauri.localhost', 60); wait(lambda: app.js("!!document.querySelector('.home')"), 60)
-    for s in (s for g in json.loads((site.parents[1] / 'ui/src/lib/built-in.json').read_text('utf-8'))['sections'] for s in g['sites']):
+    for s in (s for g in json.loads((site.parents[1] / 'tests/sites.json').read_text('utf-8'))['sections'] for s in g['sites']):
         for words in os.environ.get('SITES', '').split() or ('love', 'ئەوین'):
             began = time.time(); a = call('search_site', json.dumps({'url': s['url'], 'hint': s.get('search', ''), 'words': words, 'turn': int(time.time() * 1000)})).get('ok') or {}
             print('SEARCH', s['url'].split('/')[2], '|', words, '|', round(time.time() - began, 1), 's |', len(a.get('found', [])), 'found |', a.get('page'), '|', [(f['name'][:40], bool(f['image'])) for f in a.get('found', [])[:3]], flush=True)
