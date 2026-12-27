@@ -313,7 +313,10 @@ fn results(at: &Url, asked: &Url, html: &str, words: &str) -> Vec<Title> {
         let alt = a.select(&img).find_map(|i| i.attr("alt")).unwrap_or("");
         let head = a.select(&heading).next().map(text_of).unwrap_or_default();
         let whole = text_of(a);
-        let names = [head.as_str(), a.attr("title").unwrap_or(""), alt, a.attr("aria-label").unwrap_or(""), whole.as_str()];
+        // Written for screen readers: "View Night Train".
+        static SPOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:view|open|play|go to|link to)\s+").unwrap());
+        let label = a.attr("aria-label").unwrap_or("");
+        let names = [head.as_str(), a.attr("title").unwrap_or(""), alt, SPOKEN.find(label).map_or(label, |m| &label[m.end()..]), whole.as_str()];
         let slug = plain(&url.path().replace(['-', '_', '/', '.'], " "));
         let Some((name, points)) = names.iter().map(|n| n.trim()).filter(|n| (2..160).contains(&n.chars().count())).map(|n| (n, score(&plain(n)))).reduce(|a, b| if b.1 > a.1 { b } else { a }) else {
             // A bare picture: its name may come from another link to the same page.
@@ -356,7 +359,10 @@ fn results(at: &Url, asked: &Url, html: &str, words: &str) -> Vec<Title> {
 fn nearby(a: ElementRef, at: &Url, img: &Selector, link: &Selector) -> Option<String> {
     for card in a.ancestors().filter_map(ElementRef::wrap).take(4) {
         let targets: HashSet<&str> = card.select(link).filter_map(|l| l.attr("href")).take(8).collect();
-        let pictures: HashSet<String> = card.select(img).filter_map(|i| picture(&i, at)).collect();
+        // One picture in several sizes sits in one `<picture>`.
+        let frame = |i: &ElementRef| i.parent().filter(|p| p.value().as_element().is_some_and(|e| e.name() == "picture")).map_or(i.id(), |p| p.id());
+        let mut frames = HashSet::new();
+        let pictures: HashSet<String> = card.select(img).filter_map(|i| Some((frame(&i), picture(&i, at)?))).filter(|p| frames.insert(p.0)).map(|p| p.1).collect();
         // With several, this is no longer one card but a group of them.
         if targets.len() > 4 || pictures.len() > 1 {
             return None;
@@ -427,6 +433,9 @@ mod tests {
         // The name can be in Kurdish while the address has the English one.
         assert_eq!(found(r#"<a href="/film/night-train"><img src="/p/3.jpg"><b>شەمەندەفەری شەو</b></a>"#, "night train")[0].0, "شەمەندەفەری شەو");
         assert_eq!(found(r#"<a href="/film/3"><img src="/p/3.jpg" alt="شەوي درێژ"></a>"#, "شەوی").len(), 1);
+        // The link is empty and lies beside the picture, which comes in two sizes.
+        let sizes = r#"<div><div><picture><source srcset="/p/5.jpg?s=600"><source srcset="/p/5.jpg?s=480"><img src="data:image/png;base64,x" alt="Night"></picture></div><a href="/f/5" aria-label="View Night"></a></div>"#;
+        assert_eq!(found(&format!("{sizes}{}", sizes.replace('5', "6")), "night"), [("Night".into(), "/f/5".into(), "/p/5.jpg?s=600".into()), ("Night".into(), "/f/6".into(), "/p/6.jpg?s=600".into())]);
         assert_eq!(found(r#"<a href="/f/4"><i style="background-image: url('/p/4.jpg')"></i>Night</a>"#, "night")[0].2, "/p/4.jpg");
         assert!(found("<a href=/x>something</a>", "night").is_empty());
         assert!(found("", "the").is_empty());
