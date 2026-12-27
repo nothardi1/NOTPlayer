@@ -173,6 +173,18 @@ def real_sites():
               fonts:[...document.fonts].filter(f=>f.status==='error').map(f=>f.family).slice(0,5),video:document.querySelectorAll('video').length,frames:document.querySelectorAll('iframe').length,live:[...new Set([...document.links].map(a=>a.href).filter(h=>/live|stream|direct|بث/i.test(decodeURI(h))))].slice(0,5),text:document.body.innerText.length}})()""")
             print('SITE', name, json.dumps(r, ensure_ascii=False), '| blocked:', call('shield_status')['ok']['blocked'], flush=True); picture('site-' + name)
         except Exception as e: print('SITE', name, 'did not open:', str(e)[:200], flush=True)
+def shared():
+    """A new user without any key: the server named in the live list has to translate."""
+    global app
+    app = page('tauri.localhost', 60); print('     version:', call('app_info')['ok']['version'])
+    check('no key is set', not call('settings_get')['ok'].get('geminiKey'))
+    at = wait(lambda: call('sites_list', '{"fresh":true}')['ok'].get('translator'), 330, 10); check('the live list names a server', at, at)
+    go('http://localhost:8931/index.html'); began = time.time()
+    drawn = "(()=>{const h=[...document.documentElement.children].find(e=>e.tagName==='DIV');return !!h&&h.style.display==='flex'&&(h.innerText||h.shadowRoot?.textContent||'yes')})()"
+    seen = wait(lambda: in_frame('player.html', drawn), 60, 0.2); check('Kurdish is drawn over the player', seen, app.js("document.querySelector('.error')?.innerText")); print('     after opening the page:', round(time.time() - began, 1), 's |', seen)
+    app.js("document.querySelector('.cc').click()"); time.sleep(3)
+    check('every line is translated', app.js("document.querySelector('.bar')?.getAttribute('aria-valuenow')") == '100', app.js("document.querySelector('.count')?.innerText")); check('nobody is asked for a key', not app.js("!!document.querySelector('.setup')"))
+    print('     panel:', app.js("document.querySelector('aside')?.innerText")); picture('shared')
 def update():
     """Presses the update button and waits for the new version to open by itself."""
     global app
@@ -194,7 +206,7 @@ def follow(before):
         app = page('tauri.localhost', 5); v = call('app_info')['ok']['version']; return v != before and v
     after = wait(newer, 150, 2); check('the app updated itself and opened again', after, f'{before} -> {after}'); print('     version:', before, '->', after)
     if after: time.sleep(2); check('and offers nothing more', not app.js("!!document.querySelector('.home aside')")); check('settings are kept', call('settings_get')['ok']['theme'] in ('dark', 'light')); picture('updated')
-try: {'sites': real_sites, 'update': update, 'replace': replace}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
+try: {'sites': real_sites, 'update': update, 'replace': replace, 'shared': shared}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
 except Exception as e:
     import traceback; traceback.print_exc(); check('test run finished', False, e)
     try: picture('error')
