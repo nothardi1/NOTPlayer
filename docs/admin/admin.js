@@ -106,7 +106,7 @@ async function signIn(value, keep) {
   // The project is public, so reading proves nothing. Storing an unused scrap of
   // text needs the right to write, and changes nothing anyone can see.
   try {
-    await github('git/blobs', { method: 'POST', body: JSON.stringify({ content: '', encoding: 'utf-8' }) });
+    await github('git/blobs', { method: 'POST', body: JSON.stringify({ content: 'NOTPlayer', encoding: 'utf-8' }) });
     use(await download());
   } catch (e) { key = ''; throw e; }
   if (keep !== undefined) { store.clear(); store.set(value, keep); }

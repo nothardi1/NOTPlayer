@@ -60,11 +60,13 @@
       "sites": [
         {
           "title": "Plex",
-          "url": "https://watch.plex.tv/"
+          "url": "https://watch.plex.tv/",
+          "about": "فیلم و زنجیرەی بەخۆڕایی بە ئینگلیزی."
         },
         {
           "title": "Rakuten Viki",
-          "url": "https://www.viki.com/"
+          "url": "https://www.viki.com/",
+          "about": "درامای کۆری و ئاسیایی."
         },
         {
           "title": "Filmzie",
@@ -72,7 +74,8 @@
         },
         {
           "title": "MBC Shahid",
-          "url": "https://shahid.mbc.net/en"
+          "url": "https://shahid.mbc.net/en",
+          "about": "زنجیرە و فیلمی عەرەبی و تورکی."
         },
         {
           "title": "1001",

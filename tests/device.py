@@ -101,7 +101,9 @@ def tests():
     print('     engine:', app.js('navigator.userAgent')); print('     window:', app.js('[innerWidth,innerHeight,devicePixelRatio].join(" x ")'), '| bars:', app.js("getComputedStyle(document.documentElement).getPropertyValue('--safe-top')"))
     info = call('app_info'); check('commands answer', info.get('ok', {}).get('platform') == system, info); print('     info:', info)
     fresh = call('sites_list', '{"fresh":true}'); check('the list of sites loads online', fresh.get('ok') and len(fresh['ok']['sections']) > 0, fresh)
-    shown = wait(lambda: app.js("[...document.querySelectorAll('.home h2')].map(e=>e.innerText)"), 5); check('and is what the home screen shows', all(s['title'] in shown for s in (fresh.get('ok') or {}).get('sections', [])), shown)
+    words = [w for g in (fresh.get('ok') or {}).get('sections', []) for s in g['sites'] for w in (g['title'], s['title'], s.get('about', ''))]
+    missing = lambda: [w for w in words if w not in app.js("document.querySelector('.home').textContent")]
+    check('and is what the home screen shows', wait(lambda: not missing(), 8), missing()); print('     newest in the list:', [s['about'] for g in fresh['ok']['sections'][1:] for s in g['sites'] if s.get('about')])
     check('Rabar_021 is used', app.js("document.fonts.load('16px Rabar_021','ئەڵڕ').then(f=>f.length>0)"))
     picture('home')
     # Without a key the panel must ask for one, and Google's answer about a wrong one must be shown.
