@@ -199,7 +199,7 @@ def real_search():
     global app
     app = page('tauri.localhost', 60)
     for s in (s for g in json.loads((site.parents[1] / 'ui/src/lib/built-in.json').read_text('utf-8'))['sections'] for s in g['sites']):
-        for words in ('love', 'ئەوین'):
+        for words in os.environ.get('SITES', '').split() or ('love', 'ئەوین'):
             began = time.time(); a = call('search_site', json.dumps({'url': s['url'], 'hint': s.get('search', ''), 'words': words, 'turn': int(time.time() * 1000)})).get('ok') or {}
             print('SEARCH', s['url'].split('/')[2], '|', words, '|', round(time.time() - began, 1), 's |', len(a.get('found', [])), 'found |', a.get('page'), '|', [(f['name'][:40], bool(f['image'])) for f in a.get('found', [])[:3]], flush=True)
 def probe():
@@ -209,7 +209,7 @@ def probe():
     for url in os.environ.get('SITES', '').split():
         try:
             go(url); time.sleep(9); p = page(url.split('/')[2].removeprefix('www.'), 8)
-            print('PROBE', url, json.dumps(p.js("""(()=>{const all=[];const walk=(r)=>{for(const e of r.querySelectorAll('*')){all.push(e);if(e.shadowRoot)walk(e.shadowRoot)}};walk(document);
+            print('PROBE', url, json.dumps(p.js(r"""(()=>{const all=[];const walk=(r)=>{for(const e of r.querySelectorAll('*')){all.push(e);if(e.shadowRoot)walk(e.shadowRoot)}};walk(document);
               const S=/search|query|keyword|find|گەڕان|بگەڕ|بحث/i, cut=(e)=>e.cloneNode(false).outerHTML.slice(0,230), at=(e)=>[e.type,e.name,e.id,e.placeholder,e.title,e.getAttribute('aria-label'),e.getAttribute('class'),e.getAttribute('href')].join(' ');
               return {url:location.href,title:document.title.slice(0,60),nodes:all.length,shadow:all.filter(e=>e.shadowRoot).length,frames:document.querySelectorAll('iframe').length,links:all.filter(e=>e.matches('a[href]')).length,
                 inputs:all.filter(e=>e.matches('input,textarea,[contenteditable]')).slice(0,6).map(cut), search:all.filter(e=>!e.matches('input,path,style,script,meta,link')&&S.test(at(e))).slice(0,9).map(cut),

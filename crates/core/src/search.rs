@@ -87,7 +87,11 @@ pub fn by_hand(page: &mut dyn Page, site: &str, known: &str, words: &str, cache:
                 read_at = now.hits;
                 let html: String = ask(page, "html()").unwrap_or_default();
                 answer.found = results(&at, &at, &html, words);
-                if !answer.found.is_empty() {
+                // Without pictures these may only be suggestions, shown until the real results come.
+                let sure = answer.found.iter().any(|f| !f.image.is_empty());
+                if !answer.found.is_empty() && !sure && since.elapsed() < PATIENCE {
+                    read_at = 0;
+                } else if !answer.found.is_empty() {
                     if typed {
                         learn(&base, &at, words, cache);
                         answer.page = at.into();
@@ -123,7 +127,12 @@ pub fn by_hand(page: &mut dyn Page, site: &str, known: &str, words: &str, cache:
                     link if link.starts_with("http") => drop(page.open(link)),
                     // Perhaps it is still being built.
                     _ if steps < 4 => std::thread::sleep(Duration::from_millis(700)),
-                    _ => break,
+                    // No search at all. Smaller sites have everything on their first page.
+                    _ => {
+                        answer.found = results(&at, &at, &html, words);
+                        answer.page = site.into();
+                        break;
+                    }
                 }
             }
         }
