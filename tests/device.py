@@ -107,7 +107,8 @@ def tests():
     go('http://localhost:8931/evil.html'); evil = page('evil.html')
     title = wait(lambda: (t := evil.js('document.title')).startswith('result:') and t, 10); check('a web page cannot call the app', title and 'LEAK' not in title, title); print('     page saw:', title)
 
-    go('http://localhost:8931/ads.html'); ads = page('ads.html'); wait(lambda: ads.js("window.frameAd && ad!=='pending'"), 15)
+    # Not `localhost`: the public lists switch hiding off there, for web developers.
+    go('http://127.0.0.1:8932/ads.html'); ads = page('ads.html'); wait(lambda: ads.js("window.frameAd && ad!=='pending'"), 15)
     check('ads are blocked on the page', ads.js('ad') == 'blocked', ads.js('ad')); check('and inside frames from other sites', ads.js('window.frameAd') == 'blocked', ads.js('window.frameAd'))
     check('empty ad boxes are hidden', wait(lambda: ads.js("getComputedStyle(document.getElementById('div-gpt-ad-1')).display==='none'"), 8)); n = call('shield_status')['ok']['blocked']; check('blocked ads are counted', n >= 2, n)
     ads.js("void window.open('https://pop.example.org/win')")
@@ -133,8 +134,8 @@ def tests():
             subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(1.5)
         check('the back button leads home', app.js("!!document.querySelector('.home')"))
     else: app.js("document.querySelector('.browser header .icon-btn').click()"); time.sleep(1)
-    check('leaving stops the page', not any('8931' in t['url'] for t in targets()), [t['url'] for t in targets()])
-    go('http://localhost:8931/ads.html'); check('and it can be opened again', page('ads.html').js('document.title') == 'ads')
+    check('leaving stops the page', not any('8931' in t['url'] or '8932' in t['url'] for t in targets()), [t['url'] for t in targets()])
+    go('http://127.0.0.1:8932/ads.html'); check('and it can be opened again', page('ads.html').js('document.title') == 'ads')
     if info['ok']['offline']: check('offline translation is in this build', call('offline_status')['ok']['available'])
 try: tests()
 except Exception as e:
