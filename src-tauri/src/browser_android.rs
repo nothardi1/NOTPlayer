@@ -24,6 +24,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let state = app.state::<App>();
     let _ = SHIELD.set(state.shield.clone());
     let script = page_script(&state);
+    let light = state.settings.lock().unwrap().theme == "light";
     let handle = app.clone();
     // Not on the main thread: the plugin answers from there.
     let app = app.clone();
@@ -42,6 +43,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         if let Err(e) = result {
             eprintln!("browser view: {e}");
         }
+        set_light(&app, light);
     });
     Ok(())
 }
@@ -71,6 +73,16 @@ pub fn eval(app: &AppHandle, script: &str) -> Result<String, String> {
 }
 pub fn save_text(app: &AppHandle, name: &str, text: &str) -> Result<String, String> {
     inner(app).save_text(name, text)
+}
+
+/// Dark or light clock and battery icons, to match the theme behind them.
+pub fn set_light(app: &AppHandle, light: bool) {
+    let _ = inner(app).set_light(light);
+}
+
+/// Hands the APK to Android, which asks the user before installing it.
+pub fn install(app: &AppHandle, file: &std::path::Path) -> Result<(), String> {
+    inner(app).install(&file.display().to_string())
 }
 
 fn text(env: &mut JNIEnv, s: &JString) -> String {

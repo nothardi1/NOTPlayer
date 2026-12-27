@@ -114,8 +114,8 @@
         </div>
         <div class="keys" dir="ltr">
           <button class="icon-btn" onclick={play} aria-label={paused ? 'لێدان' : 'وەستاندن'}><Icon name={paused ? 'play' : 'pause'} fill={paused} size={26} /></button>
-          <button class="icon-btn" onclick={() => skip(-10)} aria-label="١٠ چرکە بۆ دواوە">{num(10)}−</button>
-          <button class="icon-btn" onclick={() => skip(10)} aria-label="١٠ چرکە بۆ پێشەوە">{num(10)}+</button>
+          <button class="icon-btn" onclick={() => skip(-10)} aria-label="١٠ چرکە بۆ دواوە"><Icon name="rewind" size={24} /><small>{num(10)}</small></button>
+          <button class="icon-btn" onclick={() => skip(10)} aria-label="١٠ چرکە بۆ پێشەوە"><Icon name="skip" size={24} /><small>{num(10)}</small></button>
           <button class="icon-btn" onclick={() => (muted = !muted)} aria-label={muted ? 'دەنگ بکەرەوە' : 'بێدەنگ'}><Icon name={muted ? 'mute' : 'volume'} /></button>
           <input class="vol" type="range" min="0" max="1" step="0.05" bind:value={volume} aria-label="دەنگ" />
           <i></i>
@@ -133,10 +133,10 @@
 <style>
   .player { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
   .player.panel { grid-template-columns: minmax(0, 1fr) 340px; }
-  .empty { grid-column: 1 / -1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 0.9rem; padding: 2rem clamp(1.2rem, 8vw, 7rem); margin: 1.5rem; border: 2px dashed var(--line); border-radius: 8px; }
-  .empty.dragging { border-color: var(--brass); }
+  .empty { grid-column: 1 / -1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 0.9rem; padding: 2rem clamp(1.2rem, 8vw, 7rem); margin: 1.5rem; border-radius: 28px; background: var(--card); }
+  .empty.dragging { box-shadow: inset 0 0 0 3px var(--sun); }
   .empty p { color: var(--muted); max-width: 46ch; margin-bottom: 0.6rem; }
-  .stage { position: relative; background: #000; min-height: 0; min-width: 0; color: #f6e9dc; overflow: hidden; }
+  .stage { position: relative; background: #000; min-height: 0; min-width: 0; color: #f4f6fd; overflow: hidden; }
   .stage.idle { cursor: none; }
   video { width: 100%; height: 100%; object-fit: contain; display: block; }
   .subtitle { position: absolute; inset-inline: 0; text-align: center; pointer-events: none; transition: bottom 0.15s; }
@@ -149,12 +149,13 @@
   .keys { gap: 0.2rem; }
   .seek input { flex: 1; min-width: 0; height: 28px; }
   .keys i { flex: 1; }
+  .keys small { position: absolute; font-size: 0.62rem; font-weight: 700; line-height: 1; }
   .keys select { background: transparent; border: 0; min-height: 44px; }
-  .keys option { color: #2b1219; background: #fffdfd; }
+  .keys option { color: #121a33; background: #fff; }
   .vol { width: 90px; }
-  input[type='range'] { accent-color: #e9b44c; }
-  .on { color: #e9b44c; }
-  .side { min-height: 0; border-inline-start: 1px solid var(--line); }
+  input[type='range'] { accent-color: #ffb833; }
+  .on { color: #ffb833; }
+  .side { min-height: 0; }
   .broken { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 2rem; text-align: center; background: #000; }
   @media (max-width: 760px) {
     .player { padding-top: var(--safe-top); }

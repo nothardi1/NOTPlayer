@@ -134,8 +134,8 @@
   <header>
     <button class="icon-btn" onclick={leave} aria-label="گەڕانەوە بۆ سەرەکی"><Icon name="home" /></button>
     <span class="arrows">
-      <button class="icon-btn" onclick={() => api.nav('back')} aria-label="پەڕەی پێشوو"><Icon name="forward" /></button>
-      <button class="icon-btn" onclick={() => api.nav('forward')} aria-label="پەڕەی دواتر"><Icon name="back" /></button>
+      <button class="icon-btn" onclick={() => api.nav('back')} aria-label="پەڕەی پێشوو"><Icon name="right" /></button>
+      <button class="icon-btn" onclick={() => api.nav('forward')} aria-label="پەڕەی دواتر"><Icon name="left" /></button>
     </span>
     <form onsubmit={submit}>
       <button type="button" class="icon-btn" onclick={() => api.nav(loading ? 'stop' : 'reload')} aria-label={loading ? 'وەستاندن' : 'بارکردنەوە'}><Icon name={loading ? 'close' : 'reload'} size={18} /></button>
@@ -147,7 +147,7 @@
       <button type="button" class={['icon-btn', { on: starred }]} aria-pressed={starred} onclick={star} aria-label="هێشتنەوە لە ماڵپەڕەکانم"><Icon name="star" size={19} fill={starred} /></button>
     </form>
     <button class={['shield', { off: paused || !app.settings.shield }]} aria-pressed={!paused} onclick={toggleShield} disabled={!app.settings.shield} aria-label="ڕێگری لە ڕیکلام بۆ {host}">
-      <Icon name="shield" size={20} /><span>{paused || !app.settings.shield ? 'ناچالاک' : num(blocked)}</span>
+      <Icon name={paused || !app.settings.shield ? 'shieldOff' : 'shield'} size={20} /><span>{paused || !app.settings.shield ? 'ناچالاک' : num(blocked)}</span>
     </button>
     <button class={['btn cc', { main: panel }]} aria-pressed={panel} onclick={() => (panel = !panel)}>
       <Icon name="subs" size={20} /><span>ژێرنووس</span>
@@ -172,24 +172,24 @@
 </div>
 
 <style>
-  .browser { height: 100%; display: grid; grid-template: auto auto 1fr / minmax(0, 1fr); grid-template-areas: 'head' 'strip' 'area'; }
+  .browser { height: 100%; padding-bottom: var(--safe-bottom); display: grid; grid-template: auto auto 1fr / minmax(0, 1fr); grid-template-areas: 'head' 'strip' 'area'; }
   .browser.panel { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: 'head head' 'strip strip' 'area side'; }
-  header { grid-area: head; position: relative; display: flex; align-items: center; gap: 0.35rem; padding: calc(var(--safe-top) + 0.4rem) 0.6rem 0.4rem; background: var(--raised); }
+  header { grid-area: head; position: relative; display: flex; align-items: center; gap: 0.35rem; padding: calc(var(--safe-top) + 0.4rem) 0.6rem 0.4rem; background: var(--card); }
   .arrows { display: flex; }
-  form { flex: 1; min-width: 0; display: flex; align-items: center; max-width: 720px; margin-inline: auto; background: var(--ground); border-radius: 6px; height: 44px; }
+  form { flex: 1; min-width: 0; display: flex; align-items: center; max-width: 720px; margin-inline: auto; background: var(--night); border-radius: 14px; height: 44px; }
   form input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; text-align: left; user-select: text; }
   .address { flex: 1; min-width: 0; height: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .on { color: var(--brass); }
-  .shield { display: flex; align-items: center; gap: 0.35rem; min-height: 44px; padding: 0 0.7rem; color: var(--teal); font-weight: 600; border-radius: 6px; }
+  .on { color: var(--sun); }
+  .shield { display: flex; align-items: center; gap: 0.35rem; min-height: 44px; padding: 0 0.7rem; color: var(--good); font-weight: 600; border-radius: 12px; }
   .shield:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 10%, transparent); }
   .shield.off { color: var(--muted); }
-  .loading { position: absolute; inset: auto 0 0 0; height: 2px; background: linear-gradient(90deg, transparent, var(--brass), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: load 1.1s linear infinite; }
+  .loading { position: absolute; inset: auto 0 0 0; height: 2px; background: linear-gradient(90deg, transparent, var(--sun), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: load 1.1s linear infinite; }
   @keyframes load { from { background-position: -40% 0; } to { background-position: 140% 0; } }
-  .strip { grid-area: strip; display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 1rem; background: var(--ground); border-bottom: 1px solid var(--line); }
+  .strip { grid-area: strip; display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 1rem; background: var(--night); }
   .strip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .area { grid-area: area; background: #000; min-height: 0; }
-  .side { grid-area: side; min-height: 0; border-inline-start: 1px solid var(--line); }
-  .crash { height: 100%; display: grid; place-content: center; justify-items: center; gap: 1rem; color: #f6e9dc; }
+  .side { grid-area: side; min-height: 0; }
+  .crash { height: 100%; display: grid; place-content: center; justify-items: center; gap: 1rem; color: #f4f6fd; }
   @media (max-width: 760px) {
     .arrows { display: none; }
     header { gap: 0.1rem; padding-inline: 0.3rem; }

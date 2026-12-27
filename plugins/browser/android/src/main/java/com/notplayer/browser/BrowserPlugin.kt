@@ -2,8 +2,14 @@ package com.notplayer.browser
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageInstaller
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -81,6 +87,16 @@ class EvalArgs {
 class SaveArgs {
     lateinit var name: String
     lateinit var text: String
+}
+
+@InvokeArg
+class ThemeArgs {
+    var light: Boolean = false
+}
+
+@InvokeArg
+class InstallArgs {
+    lateinit var path: String
 }
 
 /** Shows web pages in a second WebView, below the toolbar that the main interface draws. */
@@ -217,6 +233,74 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** Dark icons in the status bar for the light theme, light ones for the dark theme. */
+    @Command
+    fun theme(invoke: Invoke) {
+        val args = invoke.parseArgs(ThemeArgs::class.java)
+        activity.runOnUiThread {
+            val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            bars.isAppearanceLightStatusBars = args.light
+            bars.isAppearanceLightNavigationBars = args.light
+            if (Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = false
+            invoke.resolve()
+        }
+    }
+
+    @Command
+    fun install(invoke: Invoke) {
+        val args = invoke.parseArgs(InstallArgs::class.java)
+        try {
+            val file = File(args.path)
+            val installer = activity.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setAppPackageName(activity.packageName)
+            val id = installer.createSession(params)
+            val session = installer.openSession(id)
+            session.openWrite("app", 0, file.length()).use { out ->
+                file.inputStream().use { it.copyTo(out) }
+                session.fsync(out)
+            }
+            val action = activity.packageName + ".INSTALL"
+            listenForInstall(action)
+            val intent = Intent(action).setPackage(activity.packageName)
+            // The system fills in the question to show, so the intent must be changeable.
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            session.commit(PendingIntent.getBroadcast(activity, id, intent, flags).intentSender)
+            session.close()
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "could not install")
+        }
+    }
+
+    private var installReceiver: BroadcastReceiver? = null
+
+    private fun listenForInstall(action: String) {
+        if (installReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+                    PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                        @Suppress("DEPRECATION")
+                        val question = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                        if (question != null) activity.startActivity(question)
+                    }
+                    PackageInstaller.STATUS_SUCCESS -> {}
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> send("install", "result" to "cancelled")
+                    // The new file was signed with another key, so Android refuses to replace the app.
+                    PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> send("install", "result" to "conflict")
+                    else -> send("install", "result" to "failed", "detail" to (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""))
+                }
+            }
+        }
+        installReceiver = receiver
+        if (Build.VERSION.SDK_INT >= 33) {
+            activity.registerReceiver(receiver, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            activity.registerReceiver(receiver, IntentFilter(action))
+        }
+    }
+
     // ------------------------------------------------------------ lifecycle
 
     override fun onPause(activity: AppCompatActivity) {
@@ -228,6 +312,8 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     override fun onDestroy(activity: AppCompatActivity) {
+        installReceiver?.let { this.activity.unregisterReceiver(it) }
+        installReceiver = null
         drop()
     }
 
@@ -290,7 +376,8 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
     @SuppressLint("SetJavaScriptEnabled")
     private fun create(): WebView {
         val w = WebView(activity)
-        w.setBackgroundColor(Color.BLACK)
+        // Pages that set no background expect white, like in any browser.
+        w.setBackgroundColor(Color.WHITE)
         w.keepScreenOn = true
         with(w.settings) {
             javaScriptEnabled = true
@@ -414,7 +501,8 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
                     if (handled) return
                     handled = true
                     v.stopLoading()
-                    v.post { v.destroy() }
+                    // Not `v.post`: that never runs for a view that is not on screen.
+                    activity.window.decorView.post { v.destroy() }
                     val target = web
                     if (!isUserGesture || Shield.blocksPopup(url, page)) {
                         send("popup", "url" to url)

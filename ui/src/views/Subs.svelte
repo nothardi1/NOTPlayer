@@ -38,15 +38,15 @@
 <style>
   .page { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
   .list { padding: calc(var(--safe-top) + 1.75rem) clamp(1rem, 4vw, 3.25rem) 2rem; min-height: 0; }
-  .side { min-height: 0; border-inline-start: 1px solid var(--line); }
+  .side { min-height: 0; }
   .empty { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 0.8rem; }
   .empty p { color: var(--muted); max-width: 46ch; }
-  h1 { margin-bottom: 0.8rem; }
+  h1 { margin-bottom: 0.8rem; text-align: right; }
   ol { list-style: none; padding: 0; }
   li { display: grid; grid-template-columns: 5rem 1fr 1fr; gap: 1rem; align-items: start; padding: 0.55rem 0; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 52px; }
   .time { color: var(--muted); padding-top: 0.3rem; text-align: right; }
   .en { white-space: pre-line; padding-top: 0.3rem; user-select: text; text-align: left; }
-  textarea { width: 100%; resize: none; field-sizing: content; padding: 0.3rem 0.6rem; border: 1px solid transparent; border-radius: 4px; background: var(--raised); user-select: text; }
+  textarea { width: 100%; resize: none; field-sizing: content; padding: 0.3rem 0.6rem; border: 1.5px solid transparent; border-radius: 10px; background: var(--card); user-select: text; }
   textarea:hover { border-color: var(--line); }
   @media (max-width: 760px) {
     .page { grid-template: minmax(0, 1fr) 46% / minmax(0, 1fr); }

@@ -1,6 +1,6 @@
 import { api, asFailure, on } from './api';
 import { errorText } from './text';
-import type { AppInfo, Insets, Settings, ShieldStatus } from './types';
+import type { AppInfo, Insets, Release, Settings, ShieldStatus } from './types';
 
 export type View = 'home' | 'browser' | 'player' | 'subs' | 'settings';
 
@@ -11,6 +11,7 @@ class AppState {
   shield = $state<ShieldStatus>({ enabled: true, blocked: 0, rulesReady: false, updated: null });
   ready = $state(false);
   toast = $state<{ text: string; bad: boolean } | null>(null);
+  update = $state<{ release: Release | null; phase: 'hidden' | 'ready' | 'loading' | 'installing'; progress: number }>({ release: null, phase: 'hidden', progress: 0 });
   /** Address the browser view should open next. */
   goto = $state('');
 
@@ -19,16 +20,47 @@ class AppState {
 
   async start() {
     on('shield', (s) => (this.shield = s));
-    on('browser', (e) => e.type === 'insets' && this.#insets(e));
+    on('update', (p) => (this.update.progress = p.done / p.total));
+    on('browser', (e) => {
+      if (e.type === 'insets') this.#insets(e);
+      if (e.type === 'install') {
+        this.update.phase = 'ready';
+        if (e.result === 'conflict') this.say('ئەم وەشانە بە کلیلێکی تر واژۆ کراوە. ئەپە کۆنەکە بسڕەوە و نوێیەکە لە GitHub دابگرە.', true);
+        if (e.result === 'failed') this.say('ئەندرۆید نەیتوانی دایبمەزرێنێت. دووبارە هەوڵ بدەوە.', true);
+      }
+    });
     [this.settings, this.info] = await Promise.all([api.getSettings(), api.info()]);
     if (this.info.insets) this.#insets(this.info.insets);
     this.shield = await api.shieldStatus();
     this.ready = true;
+    const look = () => this.checkUpdate().catch(() => {});
+    look();
+    setInterval(look, 6 * 3600_000);
   }
 
   #insets(i: Insets) {
     for (const side of ['top', 'bottom', 'left', 'right'] as const) {
       document.documentElement.style.setProperty(`--safe-${side}`, `${i[side]}px`);
+    }
+  }
+
+  /** Returns whether there is a newer version. */
+  async checkUpdate() {
+    if (this.update.phase === 'loading' || this.update.phase === 'installing') return true;
+    const release = await api.updateCheck();
+    this.update = { release, phase: release ? 'ready' : 'hidden', progress: 0 };
+    return !!release;
+  }
+
+  async installUpdate() {
+    this.update.phase = 'loading';
+    this.update.progress = 0;
+    try {
+      await api.updateInstall();
+      this.update.phase = 'installing';
+    } catch (e) {
+      this.update.phase = 'ready';
+      this.fail(e);
     }
   }
 

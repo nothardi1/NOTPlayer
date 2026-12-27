@@ -1,6 +1,6 @@
 [package]
 name = "notplayer-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Ad blocking, subtitle and translation engine for NOTPlayer"
 
@@ -11,10 +11,12 @@ offline = ["dep:ort", "dep:tokenizers"]
 
 [dependencies]
 adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+base64 = "0.22"
 encoding_rs = "0.8"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 thiserror = "2"
 # ring needs no extra build tools on Android, unlike the default provider.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

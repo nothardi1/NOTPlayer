@@ -7,6 +7,7 @@ export interface Found { fileId: number; title: string; release: string; languag
 export interface Bounds { x: number; y: number; width: number; height: number }
 export interface Failure { code: string; detail: string }
 export interface Insets { top: number; bottom: number; left: number; right: number }
+export interface Release { version: string; notes: string; size: number }
 export interface AppInfo { version: string; platform: string; offline: boolean; defaultModel: string; insets: Insets | null }
 export interface ShowOptions { size: number; shift: number; position: number }
 
@@ -37,6 +38,7 @@ export type BrowserEvent =
   | { type: 'crashed'; url: string }
   | { type: 'fullscreen'; on: boolean }
   | { type: 'back' }
+  | { type: 'install'; result: 'cancelled' | 'conflict' | 'failed' }
   | ({ type: 'insets' } & Insets);
 
 export type TranslateEvent =

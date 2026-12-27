@@ -130,7 +130,7 @@
 </aside>
 
 <style>
-  aside { height: 100%; padding: 0.9rem 1.1rem calc(var(--safe-bottom) + 1.4rem); background: var(--raised); display: flex; flex-direction: column; gap: 1rem; }
+  aside { height: 100%; padding: 0.9rem 1.1rem 1.4rem; background: var(--card); display: flex; flex-direction: column; gap: 1rem; }
   header { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
   fieldset { border: 0; padding: 0; }
   legend { color: var(--muted); margin-bottom: 0.25rem; padding: 0; }
@@ -142,20 +142,20 @@
   form { display: flex; gap: 0.5rem; }
   ul { list-style: none; padding: 0; max-height: 260px; overflow-y: auto; }
   li button { display: grid; grid-template-columns: 1fr auto; width: 100%; text-align: start; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
-  li b { font-weight: 600; } li i { font-style: normal; color: var(--teal); font-size: 0.9rem; grid-row: 1; grid-column: 2; }
+  li b { font-weight: 600; } li i { font-style: normal; color: var(--good); font-size: 0.9rem; grid-row: 1; grid-column: 2; }
   li small { grid-column: 1 / -1; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bar { height: 10px; background: var(--ground); border-radius: 2px; overflow: hidden; }
-  .bar span { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--brass) 0 8px, color-mix(in srgb, var(--brass) 62%, #7c1f30) 8px 12px); transition: width 0.3s; }
+  .bar { height: 8px; background: var(--night); border-radius: 4px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--sun); border-radius: 4px; transition: width 0.3s; }
   .count { margin: 0.35rem 0 0.7rem; }
   .wide { width: 100%; }
-  .error { color: var(--madder); font-size: 0.95rem; margin-top: 0.6rem; }
-  .link { color: var(--brass); text-decoration: underline; text-underline-offset: 4px; }
+  .error { color: var(--live); font-size: 0.95rem; margin-top: 0.6rem; }
+  .link { color: var(--sun); text-decoration: underline; text-underline-offset: 4px; }
   .look { display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
   .line, .switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; }
   .line input[type='range'] { flex: 1; max-width: 190px; }
   .stepper { display: flex; align-items: center; }
   .stepper button { font-size: 1.4rem; line-height: 1; }
   output { min-width: 6.2em; text-align: center; }
-  input[type='range'], input[type='radio'], input[type='checkbox'] { accent-color: var(--brass); }
+  input[type='range'], input[type='radio'], input[type='checkbox'] { accent-color: var(--sun); }
   .switch input { width: 22px; height: 22px; }
 </style>

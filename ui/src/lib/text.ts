@@ -1,6 +1,8 @@
-const DIGITS = '٠١٢٣٤٥٦٧٨٩';
-/** Numbers the way Sorani writes them. */
-export const num = (n: number | string) => String(n).replace(/\d/g, (d) => DIGITS[+d]!).replace('.', '٫');
+/**
+ * Numbers use 0-9, kept left to right. Many Kurdish fonts, Rabar_021 included,
+ * draw the zero of ٠١٢ as a small dot that is hard to read in times and counts.
+ */
+export const num = (n: number | string) => '\u2066' + n + '\u2069';
 
 export function clock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -19,6 +21,7 @@ const ERRORS: Record<string, string> = {
   file: 'ناتوانرێت لەسەر ئەم ئامێرە بنووسرێت. شوێنی بەتاڵ بپشکنە.',
   badSubtitle: 'ئەم فایلە ژێرنووسی تێدا نییە. فایلی SRT، VTT، ASS یان ZIP هەڵبژێرە.',
   translate: 'وەڵامی مۆدێلەکە بەکار نەهات. دووبارە هەوڵ بدەوە، یان مۆدێلێکی تر هەڵبژێرە.',
+  damaged: 'فایلی نوێکردنەوەکە بە تەواوی دانەبەزی. دووبارە هەوڵ بدەوە.',
   offline: 'مۆدێلی ئۆفلاین کار ناکات. لە ڕێکخستنەکان دایبگرە.',
 };
 export const errorText = (code: string) => ERRORS[code] ?? 'کێشەیەک ڕوویدا. دووبارە هەوڵ بدەوە.';

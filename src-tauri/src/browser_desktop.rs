@@ -226,6 +226,20 @@ pub fn eval(app: &AppHandle, script: &str) -> Result<String, String> {
     rx.recv_timeout(Duration::from_secs(4)).map_err(|_| "the page did not answer".into())
 }
 
+/// Only phones draw the app behind the system's own icons.
+pub fn set_light(_app: &AppHandle, _light: bool) {}
+
+/// Starts the installer and closes the app, because Windows cannot replace a
+/// running program. The installer opens the new version when it is done.
+pub fn install(app: &AppHandle, file: &std::path::Path) -> Result<(), String> {
+    if !cfg!(windows) {
+        return Err("updates are only made for Windows and Android".into());
+    }
+    std::process::Command::new(file).args(["/P", "/R", "/UPDATE"]).spawn().map_err(|e| e.to_string())?;
+    app.exit(0);
+    Ok(())
+}
+
 pub fn save_text(app: &AppHandle, name: &str, text: &str) -> Result<String, String> {
     let downloads = app.path().download_dir().or_else(|_| app.path().home_dir().map(|h| h.join("Downloads")));
     let dir = downloads.map_err(|e| e.to_string())?.join("NOTPlayer");

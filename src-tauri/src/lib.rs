@@ -11,10 +11,11 @@ mod settings;
 mod webview2;
 
 use notplayer_core::{
-    opensubs,
+    icons, opensubs,
     shield::{self, Shield},
     subs::{self, Cue},
     translate::{self, Online, Translator},
+    update,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -41,6 +42,8 @@ pub struct App {
     settings: Mutex<Settings>,
     config_file: PathBuf,
     cache_dir: PathBuf,
+    /// The newer version found by the last check.
+    update: Mutex<Option<update::Release>>,
     #[cfg_attr(not(feature = "offline"), allow(dead_code))]
     model_dir: PathBuf,
     /// The newest translation; older ones see that they are outdated and stop.
@@ -96,10 +99,11 @@ fn settings_get(app: State<App>) -> Settings {
 }
 
 #[tauri::command(async)]
-fn settings_set(app: State<App>, settings: Settings) -> Reply<()> {
+fn settings_set(handle: AppHandle, app: State<App>, settings: Settings) -> Reply<()> {
     app.shield.set_enabled(settings.shield);
     app.shield.set_paused_hosts(settings.paused_hosts.iter().cloned());
     settings.save(&app.config_file)?;
+    browser::set_light(&handle, settings.theme == "light");
     *app.settings.lock().unwrap() = settings;
     Ok(())
 }
@@ -112,6 +116,31 @@ fn shield_status(app: State<App>) -> shield::Status {
 #[tauri::command(async)]
 fn shield_update(app: State<App>) -> Reply<shield::Status> {
     Ok(app.shield.update(true)?)
+}
+
+/// A website's own icon as a `data:` address, for its tile.
+#[tauri::command(async)]
+fn site_icon(app: State<App>, url: String) -> Option<String> {
+    icons::icon(&url, &app.cache_dir.join("icons"))
+}
+
+// ------------------------------------------------------------------- updates
+
+#[tauri::command(async)]
+fn update_check(app: State<App>) -> Reply<Option<update::Release>> {
+    let found = update::check(env!("CARGO_PKG_VERSION"))?;
+    *app.update.lock().unwrap() = found.clone();
+    Ok(found)
+}
+
+/// Downloads the version found by `update_check` and starts installing it.
+#[tauri::command(async)]
+fn update_install(handle: AppHandle, app: State<App>) -> Reply<()> {
+    let release = app.update.lock().unwrap().clone().ok_or_else(|| "nothing to install".to_string())?;
+    let file = update::download(&release, &app.cache_dir.join("updates"), &mut |done, total| {
+        send(&handle, "update", json!({ "done": done, "total": total }));
+    })?;
+    Ok(browser::install(&handle, &file)?)
 }
 
 // ------------------------------------------------------------------- browser
@@ -354,6 +383,7 @@ pub fn run() {
                 settings: Mutex::new(settings),
                 config_file,
                 cache_dir: paths.app_cache_dir()?,
+                update: Mutex::new(None),
                 model_dir: data.join("nllb-600m"),
                 job: AtomicU64::new(0),
                 channel: format!("__np_{}", uuid::Uuid::new_v4().simple()),
@@ -372,7 +402,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info, settings_get, settings_set,
-            shield_status, shield_update,
+            shield_status, shield_update, site_icon, update_check, update_install,
             browser_open, browser_bounds, browser_nav, browser_close,
             browser_status, browser_track, browser_show,
             subs_parse, subs_save, subs_search, subs_download,

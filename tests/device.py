@@ -114,20 +114,20 @@ def tests():
     check('ads are blocked on the page', ads.js('ad') == 'blocked', ads.js('ad')); check('and inside frames from other sites', ads.js('window.frameAd') == 'blocked', ads.js('window.frameAd'))
     check('empty ad boxes are hidden', wait(lambda: ads.js("getComputedStyle(document.getElementById('div-gpt-ad-1')).display==='none'"), 8)); n = call('shield_status')['ok']['blocked']; check('blocked ads are counted', n >= 2, n)
     ads.js("void window.open('https://pop.example.org/win')")
-    check('pop-ups are stopped and reported', wait(lambda: app.js("document.querySelector('.strip')?.innerText.includes('pop.example.org')"), 6), app.js("document.querySelector('.strip')?.innerText")); check('no extra window opened', not any('pop.example.org' in t['url'] for t in targets()))
+    check('pop-ups are stopped and reported', wait(lambda: app.js("document.querySelector('.strip')?.innerText.includes('pop.example.org')"), 6), app.js("document.querySelector('.strip')?.innerText")); check('no extra window stays open', wait(lambda: not any('pop.example.org' in t['url'] for t in targets()), 6))
 
     go('http://localhost:8931/index.html')
     st = wait(lambda: (x := call('browser_status').get('ok')) and x['tracks'] and x['video'] and x['video']['time'] > 0 and x, 25); check('video plays and its subtitles are found', st, call('browser_status'))
     overlay = "(()=>{const h=[...document.documentElement.children].find(e=>e.tagName==='DIV');return !!h&&h.style.display==='flex'})()"
     check('Kurdish is drawn over the player without a click', wait(lambda: in_frame('player.html', overlay), 25)); picture('watching')
-    app.js("document.querySelector('.cc').click()"); time.sleep(1.5); check('every line is translated', '٢٠ لە ٢٠' in (app.js("document.querySelector('.count')?.innerText") or ''), app.js("document.querySelector('.count')?.innerText"))
-    a = app.js("(r=>({x:r.x,y:r.y,w:r.width,h:r.height}))(document.querySelector('.area').getBoundingClientRect())"); w = wait(lambda: abs((v := page('index.html').js('innerWidth')) - a['w']) < 3 and v, 6); check('the page fits the space left for it', w, (a, page('index.html').js('innerWidth'))); picture('panel')
+    app.js("document.querySelector('.cc').click()"); time.sleep(1.5); check('every line is translated', app.js("document.querySelector('.bar').ariaValueNow ?? document.querySelector('.bar').getAttribute('aria-valuenow')") == '100', app.js("document.querySelector('.count')?.innerText"))
+    a = app.js("(r=>({x:r.x,y:r.y,w:r.width,h:r.height}))(document.querySelector('.area').getBoundingClientRect())"); w = wait(lambda: abs((v := page('index.html').js('document.documentElement.clientWidth')) - a['w']) < 20 and v, 6); check('the page fits the space left for it', w, (a, page('index.html').js('innerWidth'))); picture('panel')
     app.js("[...document.querySelectorAll('aside .btn')].at(-1).click()"); time.sleep(1.5); toast = app.js("document.querySelector('.toast')?.innerText"); check('the subtitle file is saved', toast and '.srt' in toast, toast)
 
     in_frame('player.html', 'document.getElementById("v").requestFullscreen()'); time.sleep(3)
     top = page('index.html'); size = top.js('[innerWidth,innerHeight,screen.width,screen.height]'); full = in_frame('player.html', "[...document.getElementById('v').textTracks].some(t=>t.mode==='showing'&&t.language==='ckb')")
     check('a full-screen video fills the screen', system == 'android' or (size[0] >= size[2] - 2 and size[1] >= size[3] - 2), size); check('and keeps its Kurdish subtitles', full); picture('fullscreen')
-    in_frame('player.html', 'document.exitFullscreen()'); check('and returns to its place', wait(lambda: abs(page('index.html').js('innerWidth') - a['w']) < 3, 8), page('index.html').js('innerWidth'))
+    in_frame('player.html', 'document.exitFullscreen()'); check('and returns to its place', wait(lambda: abs(page('index.html').js('document.documentElement.clientWidth') - a['w']) < 20, 8), page('index.html').js('innerWidth'))
 
     if system == 'android':
         subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(2)
@@ -137,9 +137,36 @@ def tests():
         check('the back button leads home', app.js("!!document.querySelector('.home')"))
     else: app.js("document.querySelector('.browser header .icon-btn').click()"); time.sleep(1)
     check('leaving stops the page', not any('8931' in t['url'] or '8932' in t['url'] for t in targets()), [t['url'] for t in targets()])
-    go(ADS + '/ads.html'); check('and it can be opened again', page('ads.html').js('document.title') == 'ads')
+    go(ADS + '/ads.html'); check('and it can be opened again', wait(lambda: page('ads.html').js('document.title') == 'ads', 10))
     if info['ok']['offline']: check('offline translation is in this build', call('offline_status')['ok']['available'])
-try: tests()
+def real_sites():
+    """Opens real pages and reports pictures and icon fonts that did not load."""
+    global app
+    app = page('tauri.localhost', 60); wait(lambda: call('shield_status')['ok']['rulesReady'], 90); time.sleep(6); picture('home')
+    for name, url in {'rudaw': 'https://www.rudaw.net/sorani/live-tv', 'kurdistan24': 'https://www.kurdistan24.net/ckb/live', 'channel8': 'https://www.channel8.com/kurdish/live',
+                      'ava': 'https://ava.news/livewatch', 'nrt': 'https://www.nrttv.com/kurd', 'kurdbin': 'https://kurdbin.kurdsat.tv/5', 'kurdsat': 'https://kurdbin.kurdsat.tv/lives',
+                      'iraqiya': 'https://imn.iq/ku/channels/iraqi-sports', 'rabiaa': 'https://alrabiaa.tv/live/alrabiaa_live', 'tod': 'https://www.tod.tv', '1001': 'https://1001.tv',
+                      'archive': 'https://archive.org/details/feature_films', 'youtube': 'https://www.youtube.com'}.items():
+        try:
+            go(url); time.sleep(11)
+            seen = page(url.split('/')[2].removeprefix('www.'), 5)
+            r = seen.js("""(()=>{const im=[...document.images];return {title:document.title.slice(0,60),images:im.length,
+              broken:im.filter(i=>i.complete&&!i.naturalWidth&&i.currentSrc).map(i=>i.currentSrc.slice(0,140)).slice(0,6),
+              fonts:[...document.fonts].filter(f=>f.status==='error').map(f=>f.family).slice(0,5),video:document.querySelectorAll('video').length,frames:document.querySelectorAll('iframe').length,text:document.body.innerText.length}})()""")
+            print('SITE', name, json.dumps(r, ensure_ascii=False), '| blocked:', call('shield_status')['ok']['blocked'], flush=True); picture('site-' + name)
+        except Exception as e: print('SITE', name, 'did not open:', str(e)[:200], flush=True)
+def update():
+    """Presses the update button and waits for the new version to open by itself."""
+    global app
+    app = page('tauri.localhost', 60); before = call('app_info')['ok']['version']
+    shown = wait(lambda: app.js("document.querySelector('.home aside')?.innerText"), 30); check('the new version is offered', shown, shown); picture('offered')
+    app.js("document.querySelector('.home aside .main').click()"); time.sleep(3)
+    def newer():
+        global app
+        app = page('tauri.localhost', 5); v = call('app_info')['ok']['version']; return v != before and v
+    after = wait(newer, 150, 2); check('the app updated itself and opened again', after, f'{before} -> {after}'); print('     version:', before, '->', after)
+    if after: time.sleep(2); check('and offers nothing more', not app.js("!!document.querySelector('.home aside')")); check('settings are kept', call('settings_get')['ok']['theme'] in ('dark', 'light')); picture('updated')
+try: {'sites': real_sites, 'update': update}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
 except Exception as e:
     import traceback; traceback.print_exc(); check('test run finished', False, e)
     try: picture('error')

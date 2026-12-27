@@ -22,18 +22,25 @@ A Kurdish (Sorani) app for watching on Windows and Android, written in Rust with
 2. Open the **Actions** tab and wait for **Build** to finish.
 3. Download **NOTPlayer-Windows** and **NOTPlayer-Android** from the bottom of that page.
 
-To publish a version for everyone: `git tag v0.1.0`, then `git push origin v0.1.0`.
+## Publish a new version
+
+NOTPlayer looks for new versions in this repository's releases and updates itself on Windows and Android.
+
+1. Raise `version` in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/core/Cargo.toml` and `plugins/browser/Cargo.toml`.
+2. Write what changed in `NEWS.md`. The app shows its first lines.
+3. Commit, then push a tag with the same number: `git tag v0.3.0`, `git push origin main v0.3.0`.
 
 ### Signing key for Android
 
-Without a key of your own, each build is signed with a new temporary one, and phones refuse to update over the old version. Make a key once, and keep the file and password safe:
+Android only updates an app when both versions are signed with the same key. Until you add yours, releases have no APK, and the APK under **Actions** is signed with a new temporary key each time.
+
+Run this once in PowerShell, in this folder:
 
 ```
-keytool -genkeypair -keystore key.jks -alias notplayer -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 key.jks
+powershell -ExecutionPolicy Bypass -File scripts\make-android-key.ps1
 ```
 
-In the repository's **Settings > Secrets and variables > Actions**, add the long text as `ANDROID_KEYSTORE` and the password as `ANDROID_KEYSTORE_PASSWORD`.
+It makes the key, saves it in your Documents folder, and helps you paste it into GitHub. Keep that file and its password safe. If you lose them, everyone has to uninstall the app before they can install a newer version.
 
 ## Set up translation
 

@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { AppInfo, Bounds, BrowserEvent, Cue, Failure, Found, PageStatus, Settings, ShieldStatus, ShowOptions, TranslateEvent } from './types';
+import type { AppInfo, Bounds, BrowserEvent, Cue, Failure, Found, PageStatus, Release, Settings, ShieldStatus, ShowOptions, TranslateEvent } from './types';
 import { demo } from './demo';
 
 /** In an ordinary browser (`npm run dev`) the interface runs on sample answers. */
@@ -14,6 +14,9 @@ export const api = {
 
   shieldStatus: () => call<ShieldStatus>('shield_status'),
   shieldUpdate: () => call<ShieldStatus>('shield_update'),
+  siteIcon: (url: string) => call<string | null>('site_icon', { url }),
+  updateCheck: () => call<Release | null>('update_check'),
+  updateInstall: () => call<void>('update_install'),
 
   open: (url: string, bounds: Bounds) => call<void>('browser_open', { url, bounds }),
   bounds: (bounds: Bounds) => call<void>('browser_bounds', { bounds }),
@@ -41,6 +44,7 @@ interface Events {
   translate: TranslateEvent;
   shield: ShieldStatus;
   offline: { done: number; total: number };
+  update: { done: number; total: number };
 }
 
 export function on<K extends keyof Events>(name: K, fn: (e: Events[K]) => void): Promise<() => void> {

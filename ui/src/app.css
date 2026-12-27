@@ -4,18 +4,22 @@
   font-display: swap;
 }
 
+/* Midnight blue, with one warm color taken from the sun on the Kurdish flag. */
 :root {
-  --ground: #1c0e14;
-  --raised: #29151e;
-  --line: #48293a;
-  --ink: #f6e9dc;
-  --muted: #c4a8a2;
-  --brass: #e9b44c;
-  --on-brass: #2a1509;
-  --madder: #e0566a;
-  --teal: #63bdac;
+  --night: #0b1020;
+  --card: #151c33;
+  --card-2: #1f2847;
+  --line: #2a3459;
+  --ink: #f4f6fd;
+  --muted: #a3aecb;
+  --sun: #ffb833;
+  --on-sun: #251600;
+  --live: #ff5a6e;
+  --good: #46d9a4;
+  --veil: rgba(11, 16, 32, 0.82);
+  --hero-a: #2a3a86;
+  --hero-b: #141c3d;
   --font: 'Rabar_021', 'Vazirmatn Variable', 'Segoe UI', Tahoma, sans-serif;
-  --nav: 84px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -23,22 +27,26 @@
   color-scheme: dark;
 }
 :root[data-theme='light'] {
-  --ground: #f0ebec;
-  --raised: #fffdfd;
-  --line: #d9c7cb;
-  --ink: #2b1219;
-  --muted: #74565d;
-  --brass: #8a5c06;
-  --on-brass: #fffaf0;
-  --madder: #a8283b;
-  --teal: #1c6f62;
+  --night: #f3f5fc;
+  --card: #ffffff;
+  --card-2: #e7ebf8;
+  --line: #d3daee;
+  --ink: #121a33;
+  --muted: #566187;
+  --sun: #ffb020;
+  --on-sun: #251600;
+  --live: #d42a42;
+  --good: #0b7f5a;
+  --veil: rgba(255, 255, 255, 0.86);
+  --hero-a: #ffd98a;
+  --hero-b: #dfe6ff;
   color-scheme: light;
 }
 
 * { box-sizing: border-box; margin: 0; }
 html, body, #app { height: 100%; }
 body {
-  background: var(--ground);
+  background: var(--night);
   color: var(--ink);
   font: 400 1rem/1.7 var(--font);
   overflow: hidden;
@@ -48,26 +56,29 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; padding: 0; }
 button:disabled { cursor: default; opacity: 0.45; }
-:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
-h1 { font-size: 1.75rem; font-weight: 700; line-height: 1.35; }
-h2 { font-size: 1.25rem; font-weight: 700; line-height: 1.4; }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+h1 { font-size: 1.9rem; font-weight: 700; line-height: 1.35; }
+h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.4; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  min-height: 44px; padding: 0.35rem 1.1rem;
-  border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font-weight: 600;
+  min-height: 44px; padding: 0.35rem 1.15rem;
+  border-radius: 12px; background: var(--card-2); font-weight: 600;
+  transition: background 0.15s, transform 0.1s;
 }
-.btn:hover:not(:disabled) { border-color: var(--muted); }
-.btn.main { background: var(--brass); border-color: var(--brass); color: var(--on-brass); }
-.btn.main:hover:not(:disabled) { filter: brightness(1.08); }
+.btn:hover:not(:disabled) { background: color-mix(in srgb, var(--card-2) 82%, var(--ink)); }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn.main { background: var(--sun); color: var(--on-sun); }
+.btn.main:hover:not(:disabled) { background: color-mix(in srgb, var(--sun) 86%, #fff); }
 
 .field {
-  width: 100%; min-height: 44px; padding: 0.35rem 0.8rem;
-  border: 1px solid var(--line); border-radius: 6px; background: var(--ground); user-select: text;
+  width: 100%; min-height: 48px; padding: 0.4rem 0.95rem;
+  border: 1.5px solid var(--line); border-radius: 12px; background: var(--night); user-select: text;
 }
+.field:focus { border-color: var(--sun); outline: 0; }
 .field::placeholder { color: var(--muted); opacity: 1; }
 
-.icon-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 6px; flex: none; }
+.icon-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; flex: none; }
 .icon-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 10%, transparent); }
 
 .scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

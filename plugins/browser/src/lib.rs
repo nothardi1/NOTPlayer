@@ -75,6 +75,15 @@ impl<R: Runtime> AndroidBrowser<R> {
         Ok(v.value.unwrap_or_else(|| "null".into()))
     }
 
+    pub fn set_light(&self, light: bool) -> Result<(), String> {
+        self.call::<serde_json::Value>("theme", serde_json::json!({ "light": light })).map(drop)
+    }
+
+    /// Opens Android's own installer for an APK file.
+    pub fn install(&self, path: &str) -> Result<(), String> {
+        self.call::<serde_json::Value>("install", serde_json::json!({ "path": path })).map(drop)
+    }
+
     /// Saves a text file to the phone's Downloads folder and returns its name.
     pub fn save_text(&self, name: &str, text: &str) -> Result<String, String> {
         let v: Value = self.call("save", serde_json::json!({ "name": name, "text": text }))?;

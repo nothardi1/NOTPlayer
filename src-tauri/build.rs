@@ -3,7 +3,7 @@ fn main() {
     // capabilities/main.json, which only allows the app's own interface.
     let commands = tauri_build::AppManifest::new().commands(&[
         "app_info", "settings_get", "settings_set",
-        "shield_status", "shield_update",
+        "shield_status", "shield_update", "site_icon", "update_check", "update_install",
         "browser_open", "browser_bounds", "browser_nav", "browser_close",
         "browser_status", "browser_track", "browser_show",
         "subs_parse", "subs_save", "subs_search", "subs_download",

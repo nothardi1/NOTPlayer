@@ -20,10 +20,17 @@ let opened = 0;
 export async function demo(cmd: string, args: Record<string, unknown>): Promise<unknown> {
   await wait(30);
   switch (cmd) {
-    case 'app_info': return { version: '0.1.0', platform: 'windows', offline: true, defaultModel: 'gemini-3.8-flash', insets: null };
+    case 'app_info': return { version: '0.2.0', platform: 'windows', offline: true, defaultModel: 'gemini-3.8-flash', insets: null };
     case 'settings_get': return structuredClone(settings);
     case 'settings_set': settings = args.settings as Settings; sessionStorage.setItem('demo-settings', JSON.stringify(settings)); return;
     case 'shield_status': case 'shield_update': return { enabled: true, blocked: opened ? 37 : 0, rulesReady: true, updated: Date.now() / 1000 - 3600 };
+    case 'site_icon': {
+      const at = ['rudaw', 'kurdistan24', 'kurdsat', 'youtube', 'imn', 'tod', 'archive', 'ava'].findIndex((n) => String(args.url).includes(n));
+      const c = ['#0a6cc4', '#d8232a', '#f07f1c', '#ff0033', '#0d8a4f', '#6b2bd9', '#333', '#12a5b8'][at];
+      return c ? `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="${c}"/><path d="M18 ${20 + at}h28M18 32h20M18 ${44 - at}h12" stroke="#fff" stroke-width="6"/></svg>`)}` : null;
+    }
+    case 'update_check': return sessionStorage.getItem('demo-update') ? { version: '0.3.0', notes: 'خێراتر و جوانتر', size: 9e6 } : null;
+    case 'update_install': for (let i = 1; i <= 8; i++) { await wait(150); send('update', { done: i, total: 8 }); } return;
     case 'browser_open':
       opened = Date.now();
       send('browser', { type: 'page', url: args.url, loading: true });

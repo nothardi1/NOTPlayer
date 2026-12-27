@@ -9,6 +9,9 @@ on:
       build:
         description: Run number of a finished Build
         required: true
+      what:
+        description: Leave empty for the full check, or sites, or update
+        default: ''
       only:
         description: windows, android or both
         default: both
@@ -40,9 +43,9 @@ jobs:
           New-ItemProperty -Path $key -Name 'notplayer.exe' -Value '--remote-debugging-port=9222' -Force | Out-Null
           $app = Start-Process "$dir\notplayer.exe" -PassThru
           Start-Sleep 6
-          python tests/device.py windows
+          python tests/device.py windows ${{ inputs.what }}
           $code = $LASTEXITCODE
-          if ($app.HasExited) { Write-Host "The app closed by itself with code $($app.ExitCode)"; exit 1 }
+          if ('${{ inputs.what }}' -ne 'update' -and $app.HasExited) { Write-Host "The app closed by itself with code $($app.ExitCode)"; exit 1 }
           exit $code
 
   android:

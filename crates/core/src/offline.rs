@@ -10,10 +10,8 @@ use ort::{
 use std::{
     collections::HashMap,
     fs,
-    io::{Read, Write},
     path::Path,
     sync::Mutex,
-    time::Duration,
 };
 use tokenizers::Tokenizer;
 
@@ -42,7 +40,7 @@ pub fn install(dir: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<()> {
     let mut before = 0;
     for (name, estimate) in files {
         let folder = if name == TOKENIZER { "" } else { "onnx/" };
-        let size = fetch(&format!("{REPO}{folder}{name}"), &dir.join(name), &mut |done, size| {
+        let size = http::download(&format!("{REPO}{folder}{name}"), &dir.join(name), &mut |done, size| {
             progress(before + done, total - estimate + size)
         })?;
         total = total - estimate + size;
@@ -50,63 +48,6 @@ pub fn install(dir: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<()> {
     }
     fs::write(dir.join(READY), b"1")?;
     Ok(())
-}
-
-fn fetch(url: &str, file: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<u64> {
-    if let Ok(meta) = fs::metadata(file) {
-        return Ok(meta.len());
-    }
-    let part = file.with_extension("part");
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(20)))
-        .timeout_recv_response(Some(Duration::from_secs(60)))
-        .http_status_as_error(false)
-        .user_agent(http::USER_AGENT)
-        .build()
-        .into();
-    let have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-    let net = |e: ureq::Error| Error::Network(e.to_string());
-    http::init_tls();
-    let mut res = agent.get(url).header("range", format!("bytes={have}-")).call().map_err(net)?;
-    let status = res.status().as_u16();
-    let resumed = status == 206;
-    if !resumed && status != 200 {
-        // 416 means the saved part does not match the file any more.
-        if status == 416 {
-            let _ = fs::remove_file(&part);
-        }
-        return Err(Error::Status { status, message: format!("could not download {url}") });
-    }
-    let start = if resumed { have } else { 0 };
-    let length = res
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
-        .ok_or_else(|| Error::Network("unknown download size".into()))?;
-    let size = start + length;
-    let mut out = fs::OpenOptions::new().create(true).write(true).append(resumed).truncate(!resumed).open(&part)?;
-    let mut body = res.body_mut().as_reader();
-    let (mut done, mut told) = (start, 0);
-    let mut buf = vec![0u8; 1 << 16];
-    loop {
-        let n = body.read(&mut buf).map_err(|e| Error::Network(e.to_string()))?;
-        if n == 0 {
-            break;
-        }
-        out.write_all(&buf[..n])?;
-        done += n as u64;
-        if done - told > 2_000_000 {
-            told = done;
-            progress(done, size);
-        }
-    }
-    out.sync_all()?;
-    if done != size {
-        return Err(Error::Network("the download stopped early".into()));
-    }
-    fs::rename(&part, file)?;
-    progress(size, size);
-    Ok(size)
 }
 
 pub struct Nllb {

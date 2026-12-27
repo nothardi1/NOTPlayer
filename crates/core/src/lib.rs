@@ -3,12 +3,14 @@
 //! everything can be tested with plain `cargo test`.
 
 pub mod http;
+pub mod icons;
 #[cfg(feature = "offline")]
 pub mod offline;
 pub mod opensubs;
 pub mod shield;
 pub mod subs;
 pub mod translate;
+pub mod update;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -26,6 +28,8 @@ pub enum Error {
     MissingKey,
     #[error("offline model: {0}")]
     Offline(String),
+    #[error("the downloaded update is damaged")]
+    Damaged,
     #[error("cancelled")]
     Cancelled,
 }
@@ -45,6 +49,7 @@ impl Error {
             Error::Translate(_) => "translate",
             Error::MissingKey => "missingKey",
             Error::Offline(_) => "offline",
+            Error::Damaged => "damaged",
             Error::Cancelled => "cancelled",
         }
     }

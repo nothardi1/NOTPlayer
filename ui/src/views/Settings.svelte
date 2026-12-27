@@ -3,6 +3,7 @@
   import { api, on } from '../lib/api';
   import { app } from '../lib/state.svelte';
   import { num } from '../lib/text';
+  import Update from '../parts/Update.svelte';
 
   const s = $derived(app.settings);
   let offline = $state({ available: false, installed: false });
@@ -25,6 +26,12 @@
   }
   async function remove() {
     try { await api.offlineRemove(); offline = await api.offlineStatus(); } catch (e) { app.fail(e); }
+  }
+  let checking = $state(false);
+  async function check() {
+    checking = true;
+    try { if (!(await app.checkUpdate())) app.say('ئەمە نوێترین وەشانە.'); } catch (e) { app.fail(e); }
+    checking = false;
   }
   async function update() {
     updating = true;
@@ -95,26 +102,31 @@
     <label class="switch"><input type="checkbox" checked={s.theme === 'light'} onchange={(e) => (s.theme = e.currentTarget.checked ? 'light' : 'dark')} /><span>ڕووکاری ڕووناک</span></label>
   </section>
 
-  <p class="note">NOTPlayer {num(app.info.version)}</p>
+  <section>
+    <h2>نوێکردنەوە</h2>
+    <div class="line"><p>وەشانی {num(app.info.version)}</p><button class="btn" disabled={checking} onclick={check}>{checking ? 'دەگەڕێت…' : 'بگەڕێ بۆ وەشانی نوێ'}</button></div>
+    <Update />
+  </section>
 </div>
 
 <style>
   .settings { height: 100%; padding: calc(var(--safe-top) + 1.75rem) clamp(1rem, 4vw, 3.25rem) 3rem; }
-  section { max-width: 680px; margin-top: 2.2rem; display: flex; flex-direction: column; align-items: stretch; gap: 0.8rem; }
+  section { max-width: 760px; margin-top: 1rem; padding: 1.3rem 1.4rem; border-radius: 24px; background: var(--card); display: flex; flex-direction: column; align-items: stretch; gap: 0.8rem; }
   section > .btn { align-self: flex-start; }
-  .choices { border-top: 1px solid var(--line); }
-  .choices label { display: grid; grid-template-columns: auto 1fr; column-gap: 0.8rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .choices { display: grid; gap: 0.6rem; }
+  .choices label { display: grid; grid-template-columns: auto 1fr; column-gap: 0.8rem; padding: 0.8rem 1rem; border-radius: 14px; border: 1.5px solid var(--line); cursor: pointer; }
+  .choices label:has(:checked) { border-color: var(--sun); background: var(--card-2); }
   .choices input { grid-row: span 2; margin-top: 0.45rem; width: 18px; height: 18px; }
   .choices span, .note { color: var(--muted); font-size: 0.95rem; }
   .f { display: grid; gap: 0.25rem; }
   .f span { font-weight: 600; }
   .switch { display: flex; align-items: center; gap: 0.8rem; min-height: 44px; cursor: pointer; }
   .switch input { width: 22px; height: 22px; flex: none; }
-  input[type='radio'], input[type='checkbox'], progress { accent-color: var(--brass); }
+  input[type='radio'], input[type='checkbox'], progress { accent-color: var(--sun); }
   .line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
   progress { width: 100%; height: 10px; }
   ul { list-style: none; padding: 0; }
   li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
-  .settings > .note { margin-top: 2.4rem; }
-  h1 + section { margin-top: 1.4rem; }
+  .settings :global(aside) { background: var(--card-2); }
+  h1 { margin-bottom: 1.2rem; }
 </style>
