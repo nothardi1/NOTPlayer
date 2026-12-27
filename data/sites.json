@@ -29,8 +29,36 @@
       "title": "فیلم و زنجیرەی جیهانی",
       "sites": [
         {
-          "title": "YouTube",
-          "url": "https://www.youtube.com"
+          "title": "Bingebang",
+          "url": "https://bingebang.sx/"
+        },
+        {
+          "title": "Cinejoy",
+          "url": "https://cinejoy.pk/"
+        },
+        {
+          "title": "Wolftv",
+          "url": "https://wolftv.st/"
+        },
+        {
+          "title": "Watchly",
+          "url": "https://watchly.bz/"
+        },
+        {
+          "title": "Movigato",
+          "url": "https://movigato.lol/"
+        },
+        {
+          "title": "Movisu",
+          "url": "https://movisu.app/"
+        },
+        {
+          "title": "Reelix",
+          "url": "https://reelix.ac/"
+        },
+        {
+          "title": "Zenox",
+          "url": "https://zenox.pw/"
         }
       ]
     }
