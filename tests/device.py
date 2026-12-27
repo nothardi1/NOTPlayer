@@ -218,7 +218,7 @@ def probe():
             for n in range(3):
                 step = do("ask('love')"); time.sleep(3.5); print('  STEP', n, step, json.dumps(do("look('love')")), json.dumps(p.js("[...document.querySelectorAll('input')].filter(e=>!/checkbox|radio|hidden/.test(e.type)).slice(0,4).map(e=>e.outerHTML.slice(0,200)+' = '+e.value)"), ensure_ascii=False), flush=True)
                 if step == 'typed': break
-            print('  CARDS', json.dumps(p.js(r"""[...document.querySelectorAll('a[href]')].filter(a=>/love/i.test(a.textContent)&&!/popular_search/.test(a.outerHTML)).slice(0,2).map(a=>{let c=a;for(let i=0;i<4&&!c.querySelector('img');i++)c=c.parentElement;return c.outerHTML.replace(/<svg.*?<\/svg>/gs,'').replace(/class="[^"]*"/g,'').slice(0,1300)})"""), ensure_ascii=False), flush=True)
+            print('  CARDS', json.dumps(p.js(r"""[...document.querySelectorAll('a[href]')].filter(a=>/love/i.test(a.textContent+a.href)&&!/popular_search/.test(a.outerHTML)).slice(0,2).map(a=>{let c=a;for(let i=0;i<4&&!c.querySelector('img');i++)c=c.parentElement;return c.outerHTML.replace(/<svg.*?<\/svg>/gs,'').replace(/class="[^"]*"/g,'').slice(0,1300)})"""), ensure_ascii=False), flush=True)
         except Exception as e: print('PROBE', url, 'failed', str(e)[:200], flush=True)
 def shared():
     """A new user without any key: the server named in the live list has to translate."""

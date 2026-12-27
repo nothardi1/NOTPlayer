@@ -14,7 +14,7 @@ if (!window[CH]) {
     return out;
   };
   const box = () => all('input:not([type]),input[type=text],input[type=search]')
-    .filter((i) => !i.disabled && !i.readOnly && (i.type === 'search' || i.inputMode === 'search' || /^[sqk]$/i.test(i.name) || SEARCH.test(about(i) + ' ' + (i.form ? about(i.form) : ''))))
+    .filter((i) => !i.disabled && !i.readOnly && i.getAttribute('aria-hidden') !== 'true' && (i.type === 'search' || i.inputMode === 'search' || /^[sqk]$/i.test(i.name) || SEARCH.test(about(i) + ' ' + (i.form ? about(i.form) : ''))))
     .sort((a, b) => shown(b) - shown(a))[0];
   const clicked = new Set();
   // Nothing in a page that nobody sees may make a sound or open windows.
@@ -68,7 +68,15 @@ if (!window[CH]) {
         setTimeout(() => {
           const key = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true };
           const free = ['keydown', 'keypress', 'keyup'].map((t) => i.dispatchEvent(new KeyboardEvent(t, key))).every(Boolean);
-          setTimeout(() => { if (free && i.form && location.href === from && i.isConnected) try { i.form.requestSubmit(); } catch { i.form.submit(); } }, 500);
+          setTimeout(() => {
+            if (!free || location.href !== from || !i.isConnected) return;
+            if (i.form) { try { i.form.requestSubmit(); } catch { i.form.submit(); } return; }
+            // No form and no answer to Enter: the button beside the box.
+            for (let e = i.parentElement, n = 0; e && n < 3; e = e.parentElement, n++) {
+              const go = [...e.querySelectorAll('button,[role=button],[class*=icon i],[class*=btn i]')].find((x) => x !== i && !/cancel|close|clear|remove/i.test(about(x)));
+              if (go) { go.click(); return; }
+            }
+          }, 500);
         }, 250);
         return 'typed';
       }
