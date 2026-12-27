@@ -1,0 +1,32 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Only the app's own interface may call the app. Pages opened in the browser view may not.",
+  "webviews": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:default",
+    "allow-app-info",
+    "allow-settings-get",
+    "allow-settings-set",
+    "allow-shield-status",
+    "allow-shield-update",
+    "allow-browser-open",
+    "allow-browser-bounds",
+    "allow-browser-nav",
+    "allow-browser-close",
+    "allow-browser-status",
+    "allow-browser-track",
+    "allow-browser-show",
+    "allow-subs-parse",
+    "allow-subs-save",
+    "allow-subs-search",
+    "allow-subs-download",
+    "allow-translate-start",
+    "allow-translate-cancel",
+    "allow-offline-status",
+    "allow-offline-download",
+    "allow-offline-remove"
+  ]
+}

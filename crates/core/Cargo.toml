@@ -1,0 +1,26 @@
+[package]
+name = "notplayer-core"
+version = "0.1.0"
+edition = "2021"
+description = "Ad blocking, subtitle and translation engine for NOTPlayer"
+
+[features]
+# Offline English -> Sorani translation (desktop only).
+# ONNX Runtime is loaded from a library file next to the program.
+offline = ["dep:ort", "dep:tokenizers"]
+
+[dependencies]
+adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+encoding_rs = "0.8"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+# ring needs no extra build tools on Android, unlike the default provider.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip", "json"] }
+url = "2"
+zip = { version = "4", default-features = false, features = ["deflate"] }
+
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-22", "load-dynamic"], optional = true }
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"], optional = true }

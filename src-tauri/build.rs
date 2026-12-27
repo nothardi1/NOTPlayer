@@ -1,0 +1,14 @@
+fn main() {
+    // Naming the commands makes Tauri check every call against
+    // capabilities/main.json, which only allows the app's own interface.
+    let commands = tauri_build::AppManifest::new().commands(&[
+        "app_info", "settings_get", "settings_set",
+        "shield_status", "shield_update",
+        "browser_open", "browser_bounds", "browser_nav", "browser_close",
+        "browser_status", "browser_track", "browser_show",
+        "subs_parse", "subs_save", "subs_search", "subs_download",
+        "translate_start", "translate_cancel",
+        "offline_status", "offline_download", "offline_remove",
+    ]);
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("tauri build");
+}

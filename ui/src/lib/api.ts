@@ -1,0 +1,56 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import type { AppInfo, Bounds, BrowserEvent, Cue, Failure, Found, PageStatus, Settings, ShieldStatus, ShowOptions, TranslateEvent } from './types';
+import { demo } from './demo';
+
+/** In an ordinary browser (`npm run dev`) the interface runs on sample answers. */
+const call = <T>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
+  isTauri() ? invoke<T>(cmd, args) : (demo(cmd, args ?? {}) as Promise<T>);
+
+export const api = {
+  info: () => call<AppInfo>('app_info'),
+  getSettings: () => call<Settings>('settings_get'),
+  setSettings: (settings: Settings) => call<void>('settings_set', { settings }),
+
+  shieldStatus: () => call<ShieldStatus>('shield_status'),
+  shieldUpdate: () => call<ShieldStatus>('shield_update'),
+
+  open: (url: string, bounds: Bounds) => call<void>('browser_open', { url, bounds }),
+  bounds: (bounds: Bounds) => call<void>('browser_bounds', { bounds }),
+  nav: (action: 'back' | 'forward' | 'reload' | 'stop') => call<void>('browser_nav', { action }),
+  close: () => call<void>('browser_close'),
+  status: () => call<PageStatus | null>('browser_status'),
+  track: (id: string) => call<Cue[]>('browser_track', { id }),
+  show: (cues: Cue[] | null, opts: ShowOptions | null, font?: string) => call<void>('browser_show', { cues, opts, font }),
+
+  parse: (bytes: Uint8Array): Promise<Cue[]> => (isTauri() ? invoke('subs_parse', bytes) : (demo('subs_parse', { bytes }) as Promise<Cue[]>)),
+  save: (cues: Cue[], name: string) => call<string>('subs_save', { cues, name }),
+  search: (query: string) => call<Found[]>('subs_search', { query }),
+  download: (fileId: number) => call<Cue[]>('subs_download', { fileId }),
+
+  translate: (cues: Cue[], from: number) => call<number>('translate_start', { cues, from }),
+  cancel: () => call<void>('translate_cancel'),
+
+  offlineStatus: () => call<{ available: boolean; installed: boolean }>('offline_status'),
+  offlineDownload: () => call<void>('offline_download'),
+  offlineRemove: () => call<void>('offline_remove'),
+};
+
+interface Events {
+  browser: BrowserEvent;
+  translate: TranslateEvent;
+  shield: ShieldStatus;
+  offline: { done: number; total: number };
+}
+
+export function on<K extends keyof Events>(name: K, fn: (e: Events[K]) => void): Promise<() => void> {
+  if (!isTauri()) {
+    const h = (e: Event) => fn((e as CustomEvent<Events[K]>).detail);
+    window.addEventListener('demo:' + name, h);
+    return Promise.resolve(() => window.removeEventListener('demo:' + name, h));
+  }
+  return listen<Events[K]>(name, (e) => fn(e.payload));
+}
+
+export const asFailure = (e: unknown): Failure =>
+  e && typeof e === 'object' && 'code' in e ? (e as Failure) : { code: 'internal', detail: String(e) };
