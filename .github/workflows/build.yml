@@ -76,7 +76,12 @@ jobs:
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           npx tauri android init --ci
           npx tauri icon src-tauri/icons/source.png
-          npx tauri android build --ci --apk --target aarch64 armv7
+          # The servers Android's build files come from sometimes refuse for a minute.
+          for wait in 60 180 0; do
+            npx tauri android build --ci --apk --target aarch64 armv7 && break
+            [ $wait = 0 ] && exit 1
+            echo "::warning::The Android build failed. Trying again in $wait seconds."; sleep $wait
+          done
       - name: Sign the APK
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
