@@ -14,7 +14,7 @@ use notplayer_core::{
     icons, opensubs,
     shield::{self, Shield},
     subs::{self, Cue},
-    translate::{self, Online, Translator},
+    translate::{self, OnLine, Online, Translator},
     update,
 };
 use serde::{Deserialize, Serialize};
@@ -250,15 +250,17 @@ fn subs_download(app: State<App>, file_id: u64) -> Reply<Vec<Cue>> {
 
 // --------------------------------------------------------------- translation
 
-fn online_engine(s: &Settings) -> Option<Online> {
-    match s.engine.as_str() {
-        "gemini" => Some(Online::Gemini { key: s.gemini_key.clone(), model: s.gemini_model.clone() }),
-        "compatible" => Some(Online::Compatible {
+fn online_engines(s: &Settings) -> Vec<Online> {
+    let gemini = |model: &str| Online::Gemini { key: s.gemini_key.clone(), model: model.into() };
+    match (s.engine.as_str(), s.gemini_model.trim()) {
+        ("gemini", "") => vec![gemini(translate::DEFAULT_GEMINI_MODEL), gemini(translate::SPARE_GEMINI_MODEL)],
+        ("gemini", chosen) => vec![gemini(chosen)],
+        ("compatible", _) => vec![Online::Compatible {
             base_url: s.base_url.clone(),
             key: s.api_key.clone(),
             model: s.model.clone(),
-        }),
-        _ => None,
+        }],
+        _ => vec![],
     }
 }
 
@@ -276,12 +278,15 @@ fn offline_engine(_: &AppHandle) -> notplayer_core::Result<Box<dyn Translator>> 
 /// Loads the offline model only at the moment it is really needed.
 struct LazyOffline(AppHandle, OnceLock<Result<Box<dyn Translator>, String>>);
 impl Translator for LazyOffline {
-    fn translate(&self, lines: &[String], context: &[String]) -> notplayer_core::Result<Vec<String>> {
+    fn translate(&self, lines: &[String], context: &[String], done: OnLine) -> notplayer_core::Result<()> {
         self.1
             .get_or_init(|| offline_engine(&self.0).map_err(|e| e.to_string()))
             .as_ref()
             .map_err(|e| notplayer_core::Error::Offline(e.clone()))?
-            .translate(lines, context)
+            .translate(lines, context, done)
+    }
+    fn family(&self) -> &'static str {
+        "offline"
     }
     fn id(&self) -> String {
         "nllb-600m".into()
@@ -291,24 +296,31 @@ impl Translator for LazyOffline {
     }
 }
 
+/// The interface chooses the number of the job. If it had to wait for one from
+/// here, the first messages could arrive before it knows that they are its own.
 #[tauri::command]
-fn translate_start(handle: AppHandle, app: State<App>, cues: Vec<Cue>, from: usize) -> u64 {
-    let job = app.job.fetch_add(1, Ordering::SeqCst) + 1;
+fn translate_start(handle: AppHandle, app: State<App>, job: u64, cues: Vec<Cue>, from: usize) {
+    app.job.store(job, Ordering::SeqCst);
     let settings = app.settings.lock().unwrap().clone();
     let cache = app.cache_dir.join("translations");
     std::thread::spawn(move || {
         let app = handle.state::<App>();
-        let online = online_engine(&settings);
+        let online = online_engines(&settings);
         let offline = LazyOffline(handle.clone(), OnceLock::new());
-        let has_model = offline_ready(&app);
-        let (engine, spare): (&dyn Translator, Option<&dyn Translator>) = match &online {
-            Some(o) => (o, (settings.offline_backup && has_model).then_some(&offline as &dyn Translator)),
-            None => (&offline, None),
-        };
+        let mut engines: Vec<&dyn Translator> = online.iter().map(|o| o as &dyn Translator).collect();
+        if engines.is_empty() || (settings.offline_backup && offline_ready(&app)) {
+            engines.push(&offline);
+        }
         let outdated = || app.job.load(Ordering::SeqCst) != job;
-        let result = translate::run(engine, spare, &cues, from, Some(&cache), &outdated, &mut |lines| {
+        let result = translate::run(&engines, &cues, from, Some(&cache), &outdated, &mut |event| {
             if !outdated() {
-                send(&handle, "translate", json!({ "job": job, "type": "lines", "lines": lines }));
+                let message = match event {
+                    translate::Event::Lines(lines) => json!({ "job": job, "type": "lines", "lines": lines }),
+                    translate::Event::Waiting { why, seconds } => {
+                        json!({ "job": job, "type": "waiting", "code": why.code(), "seconds": seconds })
+                    }
+                };
+                send(&handle, "translate", message);
             }
         });
         if outdated() {
@@ -320,12 +332,18 @@ fn translate_start(handle: AppHandle, app: State<App>, cues: Vec<Cue>, from: usi
         };
         send(&handle, "translate", last);
     });
-    job
 }
 
 #[tauri::command]
 fn translate_cancel(app: State<App>) {
-    app.job.fetch_add(1, Ordering::SeqCst);
+    app.job.store(0, Ordering::SeqCst);
+}
+
+/// Google does not allow signing in inside an app's own web view, so the page
+/// for making a key opens in the user's browser.
+#[tauri::command(async)]
+fn key_page(handle: AppHandle) -> Reply<()> {
+    Ok(browser::visit(&handle, "https://aistudio.google.com/apikey")?)
 }
 
 #[cfg(feature = "offline")]
@@ -407,7 +425,7 @@ pub fn run() {
             browser_status, browser_track, browser_show,
             subs_parse, subs_save, subs_search, subs_download,
             translate_start, translate_cancel,
-            offline_status, offline_download, offline_remove,
+            offline_status, offline_download, offline_remove, key_page,
         ])
         .run(tauri::generate_context!())
         .expect("NOTPlayer could not start");

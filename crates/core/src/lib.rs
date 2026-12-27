@@ -18,6 +18,9 @@ pub enum Error {
     Network(String),
     #[error("http status {status}: {message}")]
     Status { status: u16, message: String },
+    /// Asking again today is pointless, unlike with an ordinary status 429.
+    #[error("used up for today: {0}")]
+    Daily(String),
     #[error("file: {0}")]
     Io(#[from] std::io::Error),
     #[error("unreadable subtitle: {0}")]
@@ -41,7 +44,9 @@ impl Error {
             Error::Network(_) => "network",
             Error::Status { status: 401 | 403, .. } => "badKey",
             Error::Status { status: 400, message } if message.to_lowercase().contains("api key") => "badKey",
+            Error::Status { status: 400, message } if message.to_lowercase().contains("location") => "region",
             Error::Status { status: 429, .. } => "rateLimit",
+            Error::Daily(_) => "dailyLimit",
             Error::Status { status: 404, .. } => "notFound",
             Error::Status { .. } => "server",
             Error::Io(_) => "file",

@@ -55,7 +55,7 @@ try:
     st = call('browser_status').get('ok'); check('subtitles in a player frame are found', bool(st and st['tracks']), st)
     time.sleep(6)
     run("document.querySelector('.cc').click();return 1"); time.sleep(1)
-    count = run("return document.querySelector('.count')?.innerText").get('ok'); check('they are translated without a click', count and '٢٠ لە ٢٠' in count, count)
+    count = run("return document.querySelector('.count')?.innerText").get('ok'); check('they are translated without a click', count and count.replace('\u2066', '').replace('\u2069', '').startswith('20 لە 20'), count)
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'x11grab', '-video_size', '1280x800', '-i', os.environ['DISPLAY'], '-frames:v', '1', '/tmp/app.png'])
     saved = run("[...document.querySelectorAll('aside .btn')].at(-1).click();await new Promise(r=>setTimeout(r,800));return document.querySelector('.toast')?.innerText").get('ok')
     files = list(home.rglob('*.ckb.srt')); check('the file is saved', bool(files), saved)

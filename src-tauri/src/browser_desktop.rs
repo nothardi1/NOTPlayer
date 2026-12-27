@@ -240,6 +240,12 @@ pub fn install(app: &AppHandle, file: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Opens an address in the user's own browser.
+pub fn visit(_: &AppHandle, url: &str) -> Result<(), String> {
+    let (program, first) = if cfg!(windows) { ("rundll32", Some("url.dll,FileProtocolHandler")) } else { ("xdg-open", None) };
+    std::process::Command::new(program).args(first).arg(url).spawn().map(drop).map_err(|e| e.to_string())
+}
+
 pub fn save_text(app: &AppHandle, name: &str, text: &str) -> Result<String, String> {
     let downloads = app.path().download_dir().or_else(|_| app.path().home_dir().map(|h| h.join("Downloads")));
     let dir = downloads.map_err(|e| e.to_string())?.join("NOTPlayer");

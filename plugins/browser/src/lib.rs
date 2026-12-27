@@ -79,6 +79,11 @@ impl<R: Runtime> AndroidBrowser<R> {
         self.call::<serde_json::Value>("theme", serde_json::json!({ "light": light })).map(drop)
     }
 
+    /// Opens an address in the phone's own browser.
+    pub fn visit(&self, url: &str) -> Result<(), String> {
+        self.call::<serde_json::Value>("visit", serde_json::json!({ "url": url })).map(drop)
+    }
+
     /// Opens Android's own installer for an APK file.
     pub fn install(&self, path: &str) -> Result<(), String> {
         self.call::<serde_json::Value>("install", serde_json::json!({ "path": path })).map(drop)

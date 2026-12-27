@@ -80,6 +80,11 @@ pub fn set_light(app: &AppHandle, light: bool) {
     let _ = inner(app).set_light(light);
 }
 
+/// Opens an address in the user's own browser.
+pub fn visit(app: &AppHandle, url: &str) -> Result<(), String> {
+    inner(app).visit(url)
+}
+
 /// Hands the APK to Android, which asks the user before installing it.
 pub fn install(app: &AppHandle, file: &std::path::Path) -> Result<(), String> {
     inner(app).install(&file.display().to_string())

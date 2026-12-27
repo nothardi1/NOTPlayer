@@ -2,7 +2,12 @@
 //!
 //! The model is licensed CC-BY-NC 4.0: fine in a free app, not in a paid one.
 
-use crate::{http, subs::tidy_sorani, translate::Translator, Error, Result};
+use crate::{
+    http,
+    subs::tidy_sorani,
+    translate::{OnLine, Translator},
+    Error, Result,
+};
 use ort::{
     session::{builder::GraphOptimizationLevel, Session, SessionInputValue},
     value::{DynValue, Tensor, ValueType},
@@ -287,7 +292,7 @@ fn wrap(s: &str) -> String {
 }
 
 impl Translator for Nllb {
-    fn translate(&self, lines: &[String], _context: &[String]) -> Result<Vec<String>> {
+    fn translate(&self, lines: &[String], _context: &[String], tell: OnLine) -> Result<()> {
         let parts: Vec<Vec<Vec<String>>> = lines.iter().map(|l| split(l)).collect();
         let bare = |s: &str| s.trim_start_matches(['-', '–', ' ']).to_owned();
         let sentences: Vec<String> = parts.iter().flatten().flatten().map(|s| bare(s)).collect();
@@ -305,25 +310,28 @@ impl Translator for Nllb {
             }
         }
         let mut done = done.into_iter();
-        Ok(parts
-            .iter()
-            .map(|groups| {
-                let many = groups.len() > 1;
-                let text: Vec<String> = groups
-                    .iter()
-                    .map(|g| {
-                        let dash = if g.first().is_some_and(|s| s.starts_with(['-', '–'])) { "- " } else { "" };
-                        let joined = done.by_ref().take(g.len()).collect::<Vec<_>>().join(" ");
-                        format!("{dash}{joined}")
-                    })
-                    .collect();
-                if many { text.join("\n") } else { wrap(&text.concat()) }
-            })
-            .collect())
+        for (i, groups) in parts.iter().enumerate() {
+            let text: Vec<String> = groups
+                .iter()
+                .map(|g| {
+                    let dash = if g.first().is_some_and(|s| s.starts_with(['-', '–'])) { "- " } else { "" };
+                    let joined = done.by_ref().take(g.len()).collect::<Vec<_>>().join(" ");
+                    format!("{dash}{joined}")
+                })
+                .collect();
+            let text = if groups.len() > 1 { text.join("\n") } else { wrap(&text.concat()) };
+            if !tell(i, text) {
+                return Err(Error::Cancelled);
+            }
+        }
+        Ok(())
     }
 
     fn id(&self) -> String {
         "nllb-600m".into()
+    }
+    fn family(&self) -> &'static str {
+        "offline"
     }
     fn batch_size(&self) -> usize {
         8
@@ -364,6 +372,12 @@ mod tests {
         let m = Nllb::load(Path::new(&dir), None).unwrap();
         let lines: Vec<String> =
             ["hello world", "one two three four five six", "- yes .\n- no", "♪ 12", "hello . one two"].map(Into::into).to_vec();
-        assert_eq!(m.translate(&lines, &[]).unwrap(), lines);
+        let mut got = Vec::new();
+        m.translate(&lines, &[], &mut |_, t| {
+            got.push(t);
+            true
+        })
+        .unwrap();
+        assert_eq!(got, lines);
     }
 }

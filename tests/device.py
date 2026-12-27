@@ -102,7 +102,13 @@ def tests():
     info = call('app_info'); check('commands answer', info.get('ok', {}).get('platform') == system, info); print('     info:', info)
     check('Rabar_021 is used', app.js("document.fonts.load('16px Rabar_021','ئەڵڕ').then(f=>f.length>0)"))
     picture('home')
-    s = call('settings_get')['ok']; s |= {'engine': 'compatible', 'baseUrl': 'http://127.0.0.1:9100/v1', 'model': 'test', 'recent': []}
+    # Without a key the panel must ask for one, and Google's answer about a wrong one must be shown.
+    go('http://localhost:8931/index.html'); wait(lambda: (call('browser_status').get('ok') or {}).get('tracks'), 25)
+    app.js("document.querySelector('.cc').click()"); check('a missing key is asked for', wait(lambda: app.js("!!document.querySelector('.setup')"), 8)); picture('nokey')
+    app.js("(async()=>{const i=document.querySelector('.setup input');i.value='not-a-real-key';i.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,100));document.querySelector('.setup').requestSubmit()})()")
+    said = wait(lambda: app.js("document.querySelector('.error')?.innerText"), 40); check('a wrong key is explained', said and 'API key' in said, said or app.js("document.querySelector('.count')?.innerText")); picture('wrongkey')
+    app.js("document.querySelector('.browser header .icon-btn').click()"); time.sleep(1)
+    s = call('settings_get')['ok']; s |= {'geminiKey': '', 'engine': 'compatible', 'baseUrl': 'http://127.0.0.1:9100/v1', 'model': 'test', 'recent': []}
     check('settings are stored', 'err' not in call('settings_set', json.dumps({'settings': s})) and call('settings_get')['ok']['model'] == 'test')
     app.js('location.reload()'); time.sleep(3); wait(lambda: app.js("!!document.querySelector('.home')"))
     ready = wait(lambda: call('shield_status')['ok']['rulesReady'], 90); check('full filter lists download', ready, call('shield_status'))

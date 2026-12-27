@@ -96,6 +96,11 @@ class ThemeArgs {
 }
 
 @InvokeArg
+class VisitArgs {
+    lateinit var url: String
+}
+
+@InvokeArg
 class InstallArgs {
     lateinit var path: String
 }
@@ -258,6 +263,17 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         bars.isAppearanceLightStatusBars = light
         bars.isAppearanceLightNavigationBars = light
         if (Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = false
+    }
+
+    @Command
+    fun visit(invoke: Invoke) {
+        val args = invoke.parseArgs(VisitArgs::class.java)
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(args.url)))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "no browser found")
+        }
     }
 
     @Command

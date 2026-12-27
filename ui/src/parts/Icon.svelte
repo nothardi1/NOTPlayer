@@ -4,6 +4,7 @@
   import Captions from '@lucide/svelte/icons/captions';
   import CirclePlay from '@lucide/svelte/icons/circle-play';
   import Download from '@lucide/svelte/icons/download';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
   import FileVideo from '@lucide/svelte/icons/folder-open';
   import House from '@lucide/svelte/icons/house';
   import Maximize from '@lucide/svelte/icons/maximize';
@@ -28,7 +29,7 @@
     // Named by where the arrow points on screen.
     right: ArrowRight, left: ArrowLeft, reload: Refresh, close: X, star: Star, shield: Shield, shieldOff: ShieldOff,
     file: FileVideo, search: Search, save: Download, full: Maximize, volume: Volume, mute: Mute, trash: Trash, plus: Plus,
-    update: Sparkles, rewind: Back10, skip: Refresh,
+    open: ExternalLink, update: Sparkles, rewind: Back10, skip: Refresh,
   };
   export type IconName = keyof typeof ICONS;
 </script>

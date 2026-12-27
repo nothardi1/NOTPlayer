@@ -9,6 +9,7 @@ class AppState {
   info = $state<AppInfo>({ version: '', platform: '', offline: false, defaultModel: '', insets: null });
   settings = $state<Settings>(null!);
   shield = $state<ShieldStatus>({ enabled: true, blocked: 0, rulesReady: false, updated: null });
+  offline = $state({ available: false, installed: false });
   ready = $state(false);
   toast = $state<{ text: string; bad: boolean } | null>(null);
   update = $state<{ release: Release | null; phase: 'hidden' | 'ready' | 'loading' | 'installing'; progress: number }>({ release: null, phase: 'hidden', progress: 0 });
@@ -32,7 +33,7 @@ class AppState {
     });
     [this.settings, this.info] = await Promise.all([api.getSettings(), api.info()]);
     if (this.info.insets) this.#insets(this.info.insets);
-    this.shield = await api.shieldStatus();
+    [this.shield, this.offline] = await Promise.all([api.shieldStatus(), api.offlineStatus()]);
     this.ready = true;
     const look = () => this.checkUpdate().catch(() => {});
     look();
@@ -106,7 +107,8 @@ class AppState {
 
   get canTranslate() {
     const s = this.settings;
-    return (s.engine === 'gemini' && !!s.geminiKey.trim()) || (s.engine === 'compatible' && !!s.baseUrl.trim()) || s.engine === 'offline';
+    if (this.offline.installed && (s.engine === 'offline' || s.offlineBackup)) return true;
+    return (s.engine === 'gemini' && !!s.geminiKey.trim()) || (s.engine === 'compatible' && !!s.baseUrl.trim());
   }
 }
 

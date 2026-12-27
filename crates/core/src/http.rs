@@ -3,7 +3,7 @@
 use crate::{Error, Result};
 use std::{
     fs,
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::Path,
     time::Duration,
 };
@@ -57,6 +57,46 @@ pub fn post_json(
         return Err(status_error(status, &bytes));
     }
     serde_json::from_slice(&bytes).map_err(|e| Error::Network(e.to_string()))
+}
+
+/// Sends JSON and hands over each `data:` message of the answer as it arrives.
+pub fn post_stream(
+    url: &str,
+    headers: &[(&str, &str)],
+    body: &serde_json::Value,
+    on_message: &mut dyn FnMut(&serde_json::Value) -> Result<()>,
+) -> Result<()> {
+    init_tls();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_recv_response(Some(Duration::from_secs(90)))
+        .timeout_recv_body(Some(Duration::from_secs(300)))
+        .http_status_as_error(false)
+        .user_agent(USER_AGENT)
+        .build()
+        .into();
+    let mut req = agent.post(url);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let mut res = req.send_json(body).map_err(net)?;
+    let status = res.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(status_error(status, &res.body_mut().read_to_vec().map_err(net)?));
+    }
+    for line in BufReader::new(res.body_mut().as_reader()).lines() {
+        let line = line.map_err(|e| Error::Network(e.to_string()))?;
+        let Some(v) = line.strip_prefix("data:").and_then(|d| serde_json::from_str::<serde_json::Value>(d.trim()).ok()) else {
+            continue;
+        };
+        // An error can still come after a good start.
+        if let Some(e) = v.get("error") {
+            let code = e["code"].as_u64().unwrap_or(500) as u16;
+            return Err(status_error(code, v.to_string().as_bytes()));
+        }
+        on_message(&v)?;
+    }
+    Ok(())
 }
 
 /// Downloads a large file and returns its size. A dropped connection leaves a
@@ -133,16 +173,17 @@ fn status_error(status: u16, body: &[u8]) -> Error {
                 .and_then(|m| m.as_str().map(str::to_owned))
         })
         .unwrap_or_else(|| text.chars().take(200).collect());
+    // Google names the limit that was reached, such as "GenerateRequestsPerDay...".
+    if status == 429 && text.contains("PerDay") {
+        return Error::Daily(message);
+    }
     Error::Status { status, message }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use std::{
-        io::{BufRead, BufReader},
-        net::TcpListener,
-    };
+    use std::net::TcpListener;
 
     /// A tiny web server that answers each request with what `answer` returns.
     pub(crate) fn serve(answer: impl Fn(&str, Option<u64>) -> Vec<u8> + Send + 'static) -> String {
@@ -166,6 +207,28 @@ pub(crate) mod tests {
             }
         });
         at
+    }
+
+    #[test]
+    fn reads_a_stream_and_knows_a_daily_limit() {
+        let at = serve(|path, _| {
+            let (code, body) = match path {
+                "/ok" => ("200 OK", "data: {\"a\":1}\r\n\r\n: note\r\ndata: {\"a\":2}\r\n\r\n".to_owned()),
+                "/late" => ("200 OK", "data: {\"a\":1}\n\ndata: {\"error\":{\"code\":503,\"message\":\"overloaded\"}}\n\n".to_owned()),
+                "/day" => ("429 Too Many Requests", r#"{"error":{"message":"Quota exceeded","details":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}}"#.to_owned()),
+                _ => ("429 Too Many Requests", r#"{"error":{"message":"Please retry in 5s."}}"#.to_owned()),
+            };
+            format!("HTTP/1.1 {code}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).into_bytes()
+        });
+        let ask = |path: &str| {
+            let mut seen = vec![];
+            let r = post_stream(&format!("{at}{path}"), &[], &serde_json::json!({}), &mut |v| { seen.push(v["a"].as_i64().unwrap()); Ok(()) });
+            (r.map_err(|e| e.code()), seen)
+        };
+        assert_eq!(ask("/ok"), (Ok(()), vec![1, 2]));
+        assert_eq!(ask("/late"), (Err("server"), vec![1]));
+        assert_eq!(ask("/day"), (Err("dailyLimit"), vec![]));
+        assert_eq!(ask("/minute"), (Err("rateLimit"), vec![]));
     }
 
     #[test]

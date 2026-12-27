@@ -31,8 +31,9 @@ export const api = {
   search: (query: string) => call<Found[]>('subs_search', { query }),
   download: (fileId: number) => call<Cue[]>('subs_download', { fileId }),
 
-  translate: (cues: Cue[], from: number) => call<number>('translate_start', { cues, from }),
+  translate: (job: number, cues: Cue[], from: number) => call<void>('translate_start', { job, cues, from }),
   cancel: () => call<void>('translate_cancel'),
+  keyPage: () => call<void>('key_page'),
 
   offlineStatus: () => call<{ available: boolean; installed: boolean }>('offline_status'),
   offlineDownload: () => call<void>('offline_download'),

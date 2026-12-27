@@ -43,5 +43,6 @@ export type BrowserEvent =
 
 export type TranslateEvent =
   | { job: number; type: 'lines'; lines: [number, string][] }
+  | { job: number; type: 'waiting'; code: string; seconds: number }
   | { job: number; type: 'done' }
   | { job: number; type: 'error'; error: Failure };

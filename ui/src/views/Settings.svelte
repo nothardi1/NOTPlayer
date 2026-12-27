@@ -1,17 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, on } from '../lib/api';
+  import Icon from '../parts/Icon.svelte';
   import { app } from '../lib/state.svelte';
   import { num } from '../lib/text';
   import Update from '../parts/Update.svelte';
 
   const s = $derived(app.settings);
-  let offline = $state({ available: false, installed: false });
   let progress = $state<{ done: number; total: number } | null>(null);
   let updating = $state(false);
 
   onMount(() => {
-    api.offlineStatus().then((o) => (offline = o));
     const off = on('offline', (p) => (progress = p));
     return () => { off.then((f) => f()); app.save(true); };
   });
@@ -21,11 +20,11 @@
 
   async function download() {
     progress = { done: 0, total: 912e6 };
-    try { await api.offlineDownload(); offline = await api.offlineStatus(); app.say('مۆدێلی ئۆفلاین ئامادەیە.'); } catch (e) { app.fail(e); }
+    try { await api.offlineDownload(); app.offline = await api.offlineStatus(); app.say('مۆدێلی ئۆفلاین ئامادەیە.'); } catch (e) { app.fail(e); }
     progress = null;
   }
   async function remove() {
-    try { await api.offlineRemove(); offline = await api.offlineStatus(); } catch (e) { app.fail(e); }
+    try { await api.offlineRemove(); app.offline = await api.offlineStatus(); } catch (e) { app.fail(e); }
   }
   let checking = $state(false);
   async function check() {
@@ -48,12 +47,13 @@
     <div class="choices" role="radiogroup" aria-label="بزوێنەری وەرگێڕان">
       <label><input type="radio" bind:group={s.engine} value="gemini" /><b>Gemini</b><span>ئۆنلاین، بە کلیلی خۆت. کلیلی خۆڕایی لە Google AI Studio دەست دەکەوێت.</span></label>
       <label><input type="radio" bind:group={s.engine} value="compatible" /><b>خزمەتگوزارییەکی تر</b><span>هەر سێرڤەرێک کە API ـی شێوازی OpenAI هەبێت، یان مۆدێلێک لەسەر کۆمپیوتەرەکەت.</span></label>
-      {#if offline.available}
+      {#if app.offline.available}
         <label><input type="radio" bind:group={s.engine} value="offline" /><b>تەنها ئۆفلاین</b><span>بێ ئینتەرنێت لەسەر ئەم کۆمپیوتەرە. وەرگێڕانەکەی سادەترە.</span></label>
       {/if}
     </div>
     {#if s.engine === 'gemini'}
       <label class="f"><span>کلیلی Gemini</span><input class="field" type="password" bind:value={s.geminiKey} dir="ltr" autocomplete="off" /></label>
+      <button class="btn" onclick={() => api.keyPage().catch((e) => app.fail(e))}><Icon name="open" size={18} /> وەرگرتنی کلیلی خۆڕایی</button>
       <label class="f"><span>مۆدێل</span><input class="field" bind:value={s.geminiModel} placeholder={app.info.defaultModel} dir="ltr" autocomplete="off" spellcheck="false" /></label>
     {:else if s.engine === 'compatible'}
       <label class="f"><span>ناونیشانی API</span><input class="field" bind:value={s.baseUrl} placeholder="http://localhost:11434/v1" dir="ltr" autocomplete="off" spellcheck="false" /></label>
@@ -64,13 +64,13 @@
     <label class="switch"><input type="checkbox" bind:checked={s.autoTranslate} /><span>هەر کە ژێرنووسی ئینگلیزی دۆزرایەوە، خۆکار بیکە بە کوردی</span></label>
   </section>
 
-  {#if offline.available}
+  {#if app.offline.available}
     <section>
       <h2>مۆدێلی ئۆفلاین</h2>
       {#if progress}
         <progress max={progress.total} value={progress.done} aria-label="دابەزاندن"></progress>
         <p class="note">{megabytes(progress.done)} لە {megabytes(progress.total)} مێگابایت. ئەگەر وەستا، دواتر لە هەمان شوێنەوە بەردەوام دەبێت.</p>
-      {:else if offline.installed}
+      {:else if app.offline.installed}
         <p>دابەزێنراوە و ئامادەیە.</p>
         {#if s.engine !== 'offline'}<label class="switch"><input type="checkbox" bind:checked={s.offlineBackup} /><span>کاتێک ئینتەرنێت نەبوو، ئەمە بەکار بهێنە</span></label>{/if}
         <button class="btn" onclick={remove}>سڕینەوەی مۆدێلەکە</button>

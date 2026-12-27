@@ -20,7 +20,7 @@ let opened = 0;
 export async function demo(cmd: string, args: Record<string, unknown>): Promise<unknown> {
   await wait(30);
   switch (cmd) {
-    case 'app_info': return { version: '0.2.1', platform: 'windows', offline: true, defaultModel: 'gemini-3.8-flash', insets: null };
+    case 'app_info': return { version: '0.2.2', platform: 'windows', offline: true, defaultModel: 'gemini-3.8-flash', insets: null };
     case 'settings_get': return structuredClone(settings);
     case 'settings_set': settings = args.settings as Settings; sessionStorage.setItem('demo-settings', JSON.stringify(settings)); return;
     case 'shield_status': case 'shield_update': return { enabled: true, blocked: opened ? 37 : 0, rulesReady: true, updated: Date.now() / 1000 - 3600 };
@@ -42,20 +42,26 @@ export async function demo(cmd: string, args: Record<string, unknown>): Promise<
     case 'subs_search': return [{ fileId: 1, title: '2010 - Sample Film', release: 'Sample.Film.1080p', language: 'en', downloads: 1200 }];
     case 'offline_status': return { available: true, installed: false };
     case 'offline_download': for (let i = 1; i <= 10; i++) { await wait(200); send('offline', { done: i * 91e6, total: 912e6 }); } return;
-    case 'translate_cancel': job++; return;
+    case 'translate_cancel': job = 0; return;
+    case 'key_page': return;
     case 'translate_start': {
-      const mine = ++job;
+      const mine = (job = args.job as number);
       const list = args.cues as Cue[];
-      if (!settings.geminiKey) { wait(50).then(() => send('translate', { job: mine, type: 'error', error: { code: 'missingKey', detail: '' } })); return mine; }
+      const fail = (code: string, detail: string) => send('translate', { job: mine, type: 'error', error: { code, detail } });
+      // Before the answer to this very call, as happens in the app.
+      if (!settings.geminiKey) return fail('missingKey', '');
+      if (settings.geminiKey === 'wrong') return fail('badKey', 'http status 400: API key not valid. Please pass a valid API key.');
       (async () => {
-        for (let i = 0; i < list.length; i += 40) {
-          await wait(500);
+        await wait(400);
+        if (settings.geminiKey === 'busy') { send('translate', { job: mine, type: 'waiting', code: 'rateLimit', seconds: 12 }); await wait(1500); }
+        for (let i = 0; i < list.length; i += 8) {
+          await wait(90);
           if (job !== mine) return;
-          send('translate', { job: mine, type: 'lines', lines: list.slice(i, i + 40).map((c, k) => [i + k, kurdish[english.indexOf(c.text)] ?? c.text]) });
+          send('translate', { job: mine, type: 'lines', lines: list.slice(i, i + 8).map((c, k) => [i + k, kurdish[english.indexOf(c.text)] ?? c.text]) });
         }
         send('translate', { job: mine, type: 'done' });
       })();
-      return mine;
+      return;
     }
     default: return;
   }

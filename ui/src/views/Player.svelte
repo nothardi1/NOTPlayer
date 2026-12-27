@@ -42,7 +42,7 @@
   function take(list: FileList | null | undefined) {
     for (const f of list ?? []) {
       if (SUBTITLE.test(f.name)) {
-        subs.openFile(f).then((ok) => { if (ok && !subs.isKurdish && app.settings.autoTranslate && app.canTranslate) subs.translate(); });
+        subs.openFile(f).then((ok) => { if (ok) subs.begin(); });
         panel = true;
       } else {
         if (src) URL.revokeObjectURL(src);

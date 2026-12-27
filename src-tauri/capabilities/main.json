@@ -30,6 +30,7 @@
     "allow-translate-cancel",
     "allow-offline-status",
     "allow-offline-download",
-    "allow-offline-remove"
+    "allow-offline-remove",
+    "allow-key-page"
   ]
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GeminiKey from './GeminiKey.svelte';
   import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import { app } from '../lib/state.svelte';
@@ -22,7 +23,7 @@
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (file && (await subs.openFile(file)) && !subs.isKurdish && app.settings.autoTranslate && app.canTranslate) subs.translate();
+    if (file && (await subs.openFile(file))) subs.begin();
   }
   async function search(e: SubmitEvent) {
     e.preventDefault();
@@ -37,9 +38,14 @@
       subs.load(await api.download(f.fileId), f.title || f.release);
       searching = false;
       results = null;
-      if (!subs.isKurdish && app.settings.autoTranslate && app.canTranslate) subs.translate();
+      subs.begin();
     } catch (err) { app.fail(err); }
     busy = false;
+  }
+  /** The key was just added: start with what is open, or with the best subtitle of the page. */
+  async function start() {
+    if (!subs.source.length) await subs.found(subs.tracks);
+    if (!subs.working) subs.translate();
   }
   function look() {
     app.save();
@@ -58,7 +64,7 @@
       <legend>لەم پەڕەیەدا دۆزرایەوە</legend>
       {#each subs.tracks as t (t.id)}
         <label class="track">
-          <input type="radio" name="track" checked={subs.trackId === t.id} onchange={() => subs.useTrack(t)} />
+          <input type="radio" name="track" checked={subs.trackId === t.id} onchange={() => subs.useTrack(t).then(() => subs.begin())} />
           <span dir="auto">{t.label || t.lang || 'بێ ناو'}</span>
           <small>{num(t.count)} دێڕ</small>
         </label>
@@ -92,20 +98,23 @@
     {/if}
   {/if}
 
+  {#if !app.canTranslate && !subs.isKurdish && (total || subs.tracks.length)}<GeminiKey onready={start} />{/if}
+
   {#if total}
     <section>
       {#if subs.isKurdish}
-        <p class="note">ئەم ژێرنووسە پێشتر بە پیتی کوردی یان عەرەبی نووسراوە و پێویستی بە وەرگێڕان نییە.</p>
-      {:else}
-        <div class="bar" role="progressbar" aria-label="وەرگێڕان" aria-valuenow={percent} aria-valuemin="0" aria-valuemax="100"><span style:width="{percent}%"></span></div>
-        <p class="count">{num(subs.translated)} لە {num(total)} دێڕ کراوە بە کوردی</p>
+        <p class="note">ئەم ژێرنووسە پێشتر بە کوردییە و پێویستی بە وەرگێڕان نییە.</p>
+      {:else if app.canTranslate || subs.translated}
+        <div class={['bar', { busy: subs.working }]} role="progressbar" aria-label="وەرگێڕان" aria-valuenow={percent} aria-valuemin="0" aria-valuemax="100"><span style:width="{percent}%"></span></div>
+        <p class="count" aria-live="polite">{subs.waiting || (subs.working && !subs.translated ? 'وەرگێڕان دەستی پێکرد. یەکەم دێڕەکان لە ڕێگەدان…' : `${num(subs.translated)} لە ${num(total)} دێڕ کراوە بە کوردی`)}</p>
         {#if subs.working}
           <button class="btn wide" onclick={() => subs.stop()}>وەستاندنی وەرگێڕان</button>
-        {:else if subs.translated < total}
+        {:else if subs.translated < total && !subs.badKey}
           <button class="btn main wide" onclick={() => subs.translate()}>{subs.translated ? 'تەواوکردنی وەرگێڕان' : 'وەرگێڕان بۆ کوردی'}</button>
         {/if}
         {#if subs.error}
-          <p class="error" role="alert">{subs.error} {#if !app.canTranslate}<button class="link" onclick={() => (app.view = 'settings')}>ڕێکخستنەکان</button>{/if}</p>
+          <div class="error" role="alert"><p>{subs.error}</p>{#if subs.detail}<small dir="ltr">{subs.detail}</small>{/if}</div>
+          {#if subs.badKey}<GeminiKey onready={start} />{/if}
         {/if}
       {/if}
     </section>
@@ -146,9 +155,12 @@
   li small { grid-column: 1 / -1; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar { height: 8px; background: var(--night); border-radius: 4px; overflow: hidden; }
   .bar span { display: block; height: 100%; background: var(--sun); border-radius: 4px; transition: width 0.3s; }
+  .bar.busy { background: linear-gradient(90deg, var(--night) 30%, color-mix(in srgb, var(--sun) 55%, var(--night)) 50%, var(--night) 70%) 0 0 / 220% 100%; animation: move 1.4s linear infinite; }
+  @keyframes move { from { background-position: 160% 0; } to { background-position: -60% 0; } }
   .count { margin: 0.35rem 0 0.7rem; }
   .wide { width: 100%; }
-  .error { color: var(--live); font-size: 0.95rem; margin-top: 0.6rem; }
+  .error { color: var(--live); font-size: 0.95rem; margin: 0.6rem 0; }
+  .error small { display: block; margin-top: 0.3rem; font-size: 0.8rem; overflow-wrap: anywhere; user-select: text; }
   .link { color: var(--sun); text-decoration: underline; text-underline-offset: 4px; }
   .look { display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
   .line, .switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; }

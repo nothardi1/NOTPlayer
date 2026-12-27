@@ -1,6 +1,6 @@
 import { api, asFailure, on } from './api';
 import { app } from './state.svelte';
-import { errorText } from './text';
+import { errorText, waitText } from './text';
 import type { Cue, Track } from './types';
 
 export interface Target {
@@ -10,6 +10,7 @@ export interface Target {
 }
 
 const keyOf = (c: Cue) => c.start + '|' + c.text;
+let lastJob = Date.now();
 
 /** Subtitles for one video: where they came from, their translation, and what is on screen. */
 export class SubSession {
@@ -20,14 +21,19 @@ export class SubSession {
   done = $state.raw<ReadonlyMap<string, string>>(new Map());
   working = $state(false);
   error = $state('');
+  /** The service's own words about an error, for whoever looks closer. */
+  detail = $state('');
+  /** Shown while the service asks for a pause. */
+  waiting = $state('');
+  badKey = $state(false);
   visible = $state(true);
   shift = $state(0);
 
-  /** Letters in the file are already Kurdish or Arabic, so there is nothing to translate. */
+  /** Arabic and Persian do not use these letters, and Sorani cannot do without them. */
   isKurdish = $derived.by(() => {
     const text = this.source.slice(0, 80).map((c) => c.text).join('');
     const letters = text.match(/\p{L}/gu)?.length ?? 0;
-    return letters > 0 && (text.match(/[\u0600-\u06ff]/g)?.length ?? 0) / letters > 0.5;
+    return letters > 0 && (text.match(/[ەێۆڕڵڤ]/g)?.length ?? 0) / letters > 0.05;
   });
   translated = $derived(this.source.reduce((n, c) => n + (this.done.has(keyOf(c)) ? 1 : 0), 0));
   /** What the viewer sees: Kurdish where ready, the original line until then. */
@@ -49,12 +55,18 @@ export class SubSession {
           if (c) next.set(keyOf(c), text);
         }
         this.done = next;
+        this.waiting = '';
         this.refresh();
+      } else if (e.type === 'waiting') {
+        this.waiting = waitText(e.code, e.seconds);
       } else {
         this.working = false;
+        this.waiting = '';
         if (e.type === 'error') {
           console.error(e.error.code, e.error.detail);
           this.error = errorText(e.error.code);
+          this.detail = e.error.detail;
+          this.badKey = e.error.code === 'badKey' && app.settings.engine === 'gemini';
         }
       }
     });
@@ -112,7 +124,7 @@ export class SubSession {
       const best = (english.length ? english : tracks.filter((t) => !t.lang)).toSorted((a, b) => b.count - a.count)[0];
       if (best && app.settings.autoTranslate && app.canTranslate) {
         await this.useTrack(best);
-        if (!this.isKurdish) this.translate();
+        this.begin();
       }
       return;
     }
@@ -128,16 +140,24 @@ export class SubSession {
     }
   }
 
+  /** After choosing a subtitle: translates at once, unless that is switched off or not possible yet. */
+  begin() {
+    if (this.source.length && !this.isKurdish && app.settings.autoTranslate && app.canTranslate) this.translate();
+  }
+
   async translate() {
     const missing = this.source.filter((c) => !this.done.has(keyOf(c)));
     if (!missing.length) return;
-    this.error = '';
+    this.error = this.detail = this.waiting = '';
+    this.badKey = false;
     this.working = true;
     const now = (await this.#target.time()) - this.shift;
     const at = missing.findIndex((c) => c.end >= now);
     this.#batch = missing;
     try {
-      this.#job = await api.translate(missing, Math.max(0, at));
+      // Known before the work starts: the answer can come at once, for example when the key is missing.
+      this.#job = ++lastJob;
+      await api.translate(this.#job, missing, Math.max(0, at));
     } catch (e) {
       this.working = false;
       this.error = errorText(asFailure(e).code);
@@ -148,6 +168,7 @@ export class SubSession {
     if (this.working) api.cancel();
     this.#job = 0;
     this.working = false;
+    this.waiting = '';
   }
 
   edit(cue: Cue, text: string) {
