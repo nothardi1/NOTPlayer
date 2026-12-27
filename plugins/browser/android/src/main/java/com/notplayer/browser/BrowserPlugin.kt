@@ -228,15 +228,16 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
     }
 
     /** Hidden pages in which the app searches sites. */
-    private val readers = HashMap<Int, WebView>()
+    private val readers = HashMap<Int, Reader>()
+    private inner class Reader(val view: WebView, val client: ReaderClient)
 
     @Command
     fun readerOpen(invoke: Invoke) {
         val args = invoke.parseArgs(ReaderArgs::class.java)
         activity.runOnUiThread {
-            val w = readers.getOrPut(args.id) { reader() }
-            (w.webViewClient as? ReaderClient)?.page = args.url
-            w.loadUrl(args.url)
+            val r = readers.getOrPut(args.id) { reader() }
+            r.client.page = args.url
+            r.view.loadUrl(args.url)
             invoke.resolve()
         }
     }
@@ -245,7 +246,7 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
     fun readerRun(invoke: Invoke) {
         val args = invoke.parseArgs(ReaderArgs::class.java)
         activity.runOnUiThread {
-            val w = readers[args.id]
+            val w = readers[args.id]?.view
             if (w == null) {
                 invoke.reject("no page")
             } else {
@@ -262,7 +263,7 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
     fun readerClose(invoke: Invoke) {
         val args = invoke.parseArgs(ReaderArgs::class.java)
         activity.runOnUiThread {
-            readers.remove(args.id)?.let { discard(it) }
+            readers.remove(args.id)?.let { discard(it.view) }
             invoke.resolve()
         }
     }
@@ -274,7 +275,7 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun reader(): WebView {
+    private fun reader(): Reader {
         val w = WebView(activity)
         with(w.settings) {
             javaScriptEnabled = true
@@ -287,7 +288,8 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
             allowFileAccess = false
             allowContentAccess = false
         }
-        w.webViewClient = ReaderClient()
+        val client = ReaderClient()
+        w.webViewClient = client
         w.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) = request.deny()
             override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean { result.cancel(); return true }
@@ -298,7 +300,7 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         // Below everything else. A view that is not in the window at all would not lay out its page.
         val d = activity.resources.displayMetrics.density
         activity.findViewById<ViewGroup>(android.R.id.content).addView(w, 0, FrameLayout.LayoutParams((412 * d).toInt(), (860 * d).toInt()))
-        return w
+        return Reader(w, client)
     }
 
     private inner class ReaderClient : WebViewClient() {
@@ -320,7 +322,7 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         }
 
         override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-            readers.values.remove(view)
+            readers.values.removeAll { it.view === view }
             discard(view)
             return true
         }
@@ -493,7 +495,7 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
 
     /** The window goes away, and with it every page in it. */
     private fun dropAll() {
-        readers.values.forEach { discard(it) }
+        readers.values.forEach { discard(it.view) }
         readers.clear()
         drop()
     }

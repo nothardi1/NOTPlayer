@@ -200,8 +200,8 @@ def real_search():
     app = page('tauri.localhost', 60)
     for s in (s for g in json.loads((site.parents[1] / 'ui/src/lib/built-in.json').read_text('utf-8'))['sections'] for s in g['sites']):
         for words in ('love', 'ئەوین'):
-            began = time.time(); a = call('search_site', json.dumps({'url': s['url'], 'hint': s.get('search', ''), 'words': words})).get('ok') or {}
-            print('SEARCH', s['title'], '|', words, '|', round(time.time() - began, 1), 's |', len(a.get('found', [])), 'found |', a.get('page'), '|', [(f['name'][:40], bool(f['image'])) for f in a.get('found', [])[:3]], flush=True)
+            began = time.time(); a = call('search_site', json.dumps({'url': s['url'], 'hint': s.get('search', ''), 'words': words, 'turn': int(time.time() * 1000)})).get('ok') or {}
+            print('SEARCH', s['url'].split('/')[2], '|', words, '|', round(time.time() - began, 1), 's |', len(a.get('found', [])), 'found |', a.get('page'), '|', [(f['name'][:40], bool(f['image'])) for f in a.get('found', [])[:3]], flush=True)
 def shared():
     """A new user without any key: the server named in the live list has to translate."""
     global app
