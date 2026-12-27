@@ -1,15 +1,10 @@
-"""Runs the real app (Linux debug build) and checks the parts a browser preview cannot:
+"""Runs the real app on Linux (debug build) and checks the parts a browser preview cannot:
 commands, permissions, the page view, finding subtitles and translating them.
 
-    xvfb-run python tests/app.py target/debug/notplayer /tmp/pagetest
+    xvfb-run python tests/app.py target/debug/notplayer tests/site
 """
 import functools, http.server, json, os, pathlib, subprocess, sys, threading, time, urllib.request
 binary, site = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
-(site / 'evil.html').write_text('''<!doctype html><title>start</title><script>
-(async()=>{let r='no-bridge';const t=window.__TAURI_INTERNALS__;
-if(t){try{const s=await t.invoke('settings_get');r='LEAK '+JSON.stringify(s).slice(0,40)}catch(e){r='refused'}}
-document.title='result:'+r})()</script>''')
-
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 class Model(http.server.BaseHTTPRequestHandler):

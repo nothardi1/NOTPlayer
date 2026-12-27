@@ -1,5 +1,5 @@
 """Checks page.js in real Chrome: a player inside a cross-origin iframe, like most film sites."""
-import json, pathlib, subprocess, sys, threading, http.server, functools
+import json, pathlib, sys, threading, http.server, functools
 from playwright.sync_api import sync_playwright
 
 root = pathlib.Path(__file__).resolve().parents[2]
@@ -7,21 +7,12 @@ work = pathlib.Path(sys.argv[1]); work.mkdir(parents=True, exist_ok=True)
 CH = '__np_test'
 script = (root / 'src-tauri/page/page.js').read_text().replace('__NP_CHANNEL__', CH)
 
-vid = work / 'v.webm'
-if not vid.exists():
-    subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x223344:s=640x360:d=20:r=10', '-c:v', 'libvpx', '-b:v', '100k', vid], check=True)
-vtt = 'WEBVTT\n\n' + ''.join(f'00:{i:02}.000 --> 00:{i:02}.900\nEnglish line {i}\n\n' for i in range(20))
-(work / 'a.vtt').write_text(vtt)
-(work / 'film.en.srt').write_text(''.join(f'{i+1}\n00:00:{i:02},000 --> 00:00:{i:02},900\nLine {i}\n\n' for i in range(20)))
-(work / 'player.html').write_text('''<!doctype html><meta http-equiv="Content-Security-Policy" content="style-src 'none'; require-trusted-types-for 'script'">
-<body><div id=wrap><video id=v src=v.webm muted loop width=640 height=360><track kind=subtitles srclang=en label=English src=a.vtt></video></div>
-<script>fetch('film.en.srt').then(r=>r.text()).then(t=>window.got=t.length);v.play()</script>''')
-(work / 'index.html').write_text('<!doctype html><h1>site</h1><div class="ad-box banner" id=x></div><iframe src="http://127.0.0.1:8932/player.html" width=700 height=420 allowfullscreen></iframe>')
+site = root / 'tests/site'
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 for port in (8931, 8932):
-    s = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Quiet, directory=str(work)))
+    s = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Quiet, directory=str(site)))
     threading.Thread(target=s.serve_forever, daemon=True).start()
 
 fails = []

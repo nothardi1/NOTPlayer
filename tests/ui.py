@@ -32,7 +32,7 @@ with sync_playwright() as p:
         pg.set_input_files('.page input[type=file]', files=[{'name': 'Film.en.srt', 'mimeType': 'text/plain', 'buffer': b'1'}]); pg.wait_for_timeout(1300)
         check(f'{size}: translation starts by itself and fills in', pg.locator('textarea').first.input_value() == 'لە کوێ بوویت؟', pg.locator('textarea').first.input_value()); shot('subs')
         pg.click('nav button:nth-child(2)'); pg.wait_for_timeout(200); shot('player-empty')
-        pg.set_input_files('.player input[type=file]', files=['/tmp/pagetest/v.webm']); pg.wait_for_timeout(500)
+        pg.set_input_files('.player input[type=file]', files=[str(pathlib.Path(__file__).parent / 'site/v.webm')]); pg.wait_for_timeout(500)
         pg.set_input_files('.player > input[type=file]', files=[{'name': 'Film.en.srt', 'mimeType': 'text/plain', 'buffer': b'1'}]); pg.wait_for_timeout(1800)
         check(f'{size}: player shows Kurdish subtitles', pg.locator('.subtitle').count() == 1 and any('\u0600' < c < '\u06ff' for c in pg.inner_text('.subtitle'))); shot('player')
         check(f'{size}: no errors', not errors, errors)

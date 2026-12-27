@@ -1,0 +1,142 @@
+"""Drives the finished app on Windows or Android through the web views' debugging port.
+
+Run by .github/workflows/try.yml, which starts the app first. It checks what only
+the real thing can show: ads blocked inside frames, subtitles drawn over a player,
+pop-ups stopped, full screen, and that web pages cannot reach the app.
+
+    python tests/device.py windows|android
+"""
+import base64, functools, http.server, io, json, pathlib, subprocess, sys, threading, time, urllib.request
+import websocket
+
+system = sys.argv[1]
+site = pathlib.Path(__file__).parent / 'site'
+DEBUG = 'http://127.0.0.1:9222'
+
+# ----------------------------------------------------------------- test servers
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+class Model(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        ask = json.loads(json.loads(self.rfile.read(int(self.headers['content-length'])))['messages'][1]['content'])
+        lines = [{'i': x['i'], 't': 'دێڕی كوردی ' + x['t']} for x in ask['translate']]
+        out = json.dumps({'choices': [{'message': {'content': json.dumps(lines)}}]}).encode()
+        self.send_response(200); self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(out)
+for port, h in ((8931, functools.partial(Quiet, directory=str(site))), (8932, functools.partial(Quiet, directory=str(site))), (9100, Model)):
+    threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', port), h).serve_forever, daemon=True).start()
+
+# --------------------------------------------------------------- debugging port
+class Page:
+    def __init__(self, t):
+        self.info, self.n = t, 0
+        self.ws = websocket.create_connection(t['webSocketDebuggerUrl'].replace('localhost', '127.0.0.1'), timeout=40, suppress_origin=True)
+    def send(self, method, **params):
+        self.n += 1; mine = self.n
+        self.ws.send(json.dumps({'id': mine, 'method': method, 'params': params}))
+        while True:
+            m = json.loads(self.ws.recv())
+            if m.get('id') == mine:
+                if 'error' in m: raise RuntimeError(m['error'])
+                return m['result']
+    def js(self, code, context=None):
+        extra = {'contextId': context} if context else {}
+        r = self.send('Runtime.evaluate', expression=code, awaitPromise=True, returnByValue=True, userGesture=True, **extra)
+        if 'exceptionDetails' in r: raise RuntimeError(json.dumps(r['exceptionDetails'])[:400])
+        return r['result'].get('value')
+
+def targets():
+    return json.load(urllib.request.urlopen(DEBUG + '/json', timeout=10))
+def wait(what, seconds=30, step=0.5):
+    end = time.time() + seconds; last = None
+    while time.time() < end:
+        try:
+            last = what()
+            if last: return last
+        except Exception as e: last = None; err = e
+        time.sleep(step)
+    return last
+def page(match, seconds=20):
+    t = wait(lambda: next((t for t in targets() if t['type'] in ('page', 'iframe') and match in t['url']), None), seconds)
+    if not t: raise RuntimeError(f'no page {match!r}; open: ' + str([(t["type"], t["url"][:60]) for t in targets()]))
+    return Page(t)
+def in_frame(match, code):
+    """Other-site frames are separate targets on Windows, and part of the page on Android."""
+    if any(t['type'] == 'iframe' and match in t['url'] for t in targets()): return page(match).js(code)
+    top = page('8931'); top.send('Page.enable')
+    def find(n):
+        if match in n['frame']['url']: return n['frame']['id']
+        return next((f for c in n.get('childFrames', []) if (f := find(c))), None)
+    world = top.send('Page.createIsolatedWorld', frameId=find(top.send('Page.getFrameTree')['frameTree']), worldName='test')
+    return top.js(code, world['executionContextId'])
+
+def picture(name):
+    from PIL import Image
+    if system == 'windows':
+        from PIL import ImageGrab; im = ImageGrab.grab()
+    else:
+        im = Image.open(io.BytesIO(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout))
+    im = im.convert('RGB'); im.thumbnail((900, 900)); b = io.BytesIO(); im.save(b, 'JPEG', quality=60)
+    print(f'PICTURE {name} ' + base64.b64encode(b.getvalue()).decode(), flush=True)
+
+fails = []
+def check(name, ok, info=''):
+    print(('ok   ' if ok else 'FAIL ') + name, '' if ok else str(info)[:400], flush=True)
+    if not ok: fails.append(name)
+
+# ------------------------------------------------------------------------ tests
+app = page('tauri.localhost', 60)
+call = lambda cmd, args='{}': app.js(f"window.__TAURI_INTERNALS__.invoke({json.dumps(cmd)},{args}).then(r=>({{ok:r===undefined?null:r}}),e=>({{err:e}}))")
+def go(url):
+    app.js("document.querySelector('.browser header .icon-btn')?.click()"); time.sleep(0.8)
+    app.js(f"""(async()=>{{const i=document.querySelector('form[role=search] input');i.value={json.dumps(url)};i.dispatchEvent(new Event('input',{{bubbles:true}}));
+        await new Promise(r=>setTimeout(r,80));document.querySelector('form[role=search]').requestSubmit()}})()""")
+def tests():
+    check('interface loads', wait(lambda: app.js("document.querySelectorAll('.home .tile').length >= 9")))
+    print('     engine:', app.js('navigator.userAgent')); print('     window:', app.js('[innerWidth,innerHeight,devicePixelRatio].join(" x ")'), '| bars:', app.js("getComputedStyle(document.documentElement).getPropertyValue('--safe-top')"))
+    info = call('app_info'); check('commands answer', info.get('ok', {}).get('platform') == system, info); print('     info:', info)
+    check('Rabar_021 is used', app.js("document.fonts.load('16px Rabar_021','ئەڵڕ').then(f=>f.length>0)"))
+    picture('home')
+    s = call('settings_get')['ok']; s |= {'engine': 'compatible', 'baseUrl': 'http://127.0.0.1:9100/v1', 'model': 'test', 'recent': []}
+    check('settings are stored', 'err' not in call('settings_set', json.dumps({'settings': s})) and call('settings_get')['ok']['model'] == 'test')
+    app.js('location.reload()'); time.sleep(3); wait(lambda: app.js("!!document.querySelector('.home')"))
+    ready = wait(lambda: call('shield_status')['ok']['rulesReady'], 90); check('full filter lists download', ready, call('shield_status'))
+
+    go('http://localhost:8931/evil.html'); evil = page('evil.html')
+    title = wait(lambda: (t := evil.js('document.title')).startswith('result:') and t, 10); check('a web page cannot call the app', title and 'LEAK' not in title, title); print('     page saw:', title)
+
+    go('http://localhost:8931/ads.html'); ads = page('ads.html'); wait(lambda: ads.js("window.frameAd && ad!=='pending'"), 15)
+    check('ads are blocked on the page', ads.js('ad') == 'blocked', ads.js('ad')); check('and inside frames from other sites', ads.js('window.frameAd') == 'blocked', ads.js('window.frameAd'))
+    check('empty ad boxes are hidden', wait(lambda: ads.js("getComputedStyle(document.getElementById('div-gpt-ad-1')).display==='none'"), 8)); n = call('shield_status')['ok']['blocked']; check('blocked ads are counted', n >= 2, n)
+    ads.js("void window.open('https://pop.example.org/win')")
+    check('pop-ups are stopped and reported', wait(lambda: app.js("document.querySelector('.strip')?.innerText.includes('pop.example.org')"), 6), app.js("document.querySelector('.strip')?.innerText")); check('no extra window opened', not any('pop.example.org' in t['url'] for t in targets()))
+
+    go('http://localhost:8931/index.html')
+    st = wait(lambda: (x := call('browser_status').get('ok')) and x['tracks'] and x['video'] and x['video']['time'] > 0 and x, 25); check('video plays and its subtitles are found', st, call('browser_status'))
+    overlay = "(()=>{const h=[...document.documentElement.children].find(e=>e.tagName==='DIV');return !!h&&h.style.display==='flex'})()"
+    check('Kurdish is drawn over the player without a click', wait(lambda: in_frame('player.html', overlay), 25)); picture('watching')
+    app.js("document.querySelector('.cc').click()"); time.sleep(1.5); check('every line is translated', '٢٠ لە ٢٠' in (app.js("document.querySelector('.count')?.innerText") or ''), app.js("document.querySelector('.count')?.innerText"))
+    a = app.js("(r=>({x:r.x,y:r.y,w:r.width,h:r.height}))(document.querySelector('.area').getBoundingClientRect())"); w = wait(lambda: abs((v := page('index.html').js('innerWidth')) - a['w']) < 3 and v, 6); check('the page fits the space left for it', w, (a, page('index.html').js('innerWidth'))); picture('panel')
+    app.js("[...document.querySelectorAll('aside .btn')].at(-1).click()"); time.sleep(1.5); toast = app.js("document.querySelector('.toast')?.innerText"); check('the subtitle file is saved', toast and '.srt' in toast, toast)
+
+    in_frame('player.html', 'document.getElementById("v").requestFullscreen()'); time.sleep(3)
+    top = page('index.html'); size = top.js('[innerWidth,innerHeight,screen.width,screen.height]'); full = in_frame('player.html', "[...document.getElementById('v').textTracks].some(t=>t.mode==='showing'&&t.language==='ckb')")
+    check('a full-screen video fills the screen', system == 'android' or (size[0] >= size[2] - 2 and size[1] >= size[3] - 2), size); check('and keeps its Kurdish subtitles', full); picture('fullscreen')
+    in_frame('player.html', 'document.exitFullscreen()'); check('and returns to its place', wait(lambda: abs(page('index.html').js('innerWidth') - a['w']) < 3, 8), page('index.html').js('innerWidth'))
+
+    if system == 'android':
+        subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(2)
+        for _ in range(8):
+            if app.js("!!document.querySelector('.home')"): break
+            subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(1.5)
+        check('the back button leads home', app.js("!!document.querySelector('.home')"))
+    else: app.js("document.querySelector('.browser header .icon-btn').click()"); time.sleep(1)
+    check('leaving stops the page', not any('8931' in t['url'] for t in targets()), [t['url'] for t in targets()])
+    go('http://localhost:8931/ads.html'); check('and it can be opened again', page('ads.html').js('document.title') == 'ads')
+    if info['ok']['offline']: check('offline translation is in this build', call('offline_status')['ok']['available'])
+try: tests()
+except Exception as e:
+    import traceback; traceback.print_exc(); check('test run finished', False, e)
+    try: picture('error')
+    except Exception: pass
+print('FAILED: ' + ', '.join(fails) if fails else 'ALL PASSED'); sys.exit(bool(fails))

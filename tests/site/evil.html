@@ -1,0 +1,4 @@
+<!doctype html><title>start</title><script>
+(async()=>{let r='no-bridge';const t=window.__TAURI_INTERNALS__;
+if(t){try{const s=await t.invoke('settings_get');r='LEAK '+JSON.stringify(s).slice(0,40)}catch(e){r='refused'}}
+document.title='result:'+r})()</script>

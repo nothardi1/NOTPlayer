@@ -1,0 +1,14 @@
+#!/bin/bash
+# Installs app.apk on the running emulator and starts tests/device.py on it.
+adb install -r app.apk
+for p in 8931 8932 9100; do adb reverse tcp:$p tcp:$p; done
+adb logcat -c
+adb shell am start -W -n com.notplayer.app/.MainActivity
+sleep 8
+pid="$(adb shell pidof com.notplayer.app)"
+echo "process: $pid"
+adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid"
+python tests/device.py android
+code=$?
+adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|Tauri|notplayer|F libc" | tail -60
+exit $code
