@@ -9,8 +9,7 @@ script = (root / 'src-tauri/page/page.js').read_text().replace('__NP_CHANNEL__',
 
 site = root / 'tests/site'
 
-class Quiet(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a): pass
+sys.path.insert(0, str(root / 'tests')); from files import Quiet
 for port in (8931, 8932):
     s = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Quiet, directory=str(site)))
     threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -66,6 +65,17 @@ with sync_playwright() as p:
     check('keeps working after the player reloads', ok)
     ask('show({cues:[]})'); pg.wait_for_timeout(300)
     check('turns off cleanly', not pg.frames[1].evaluate("[...document.documentElement.children].some(e=>e.tagName==='DIV')"))
+    check('reports how long it really played', 3000 < ask('status()')['played'] < 30000, ask('status()')['played'])
+
+    # A film's page: what it is about, how long it played, and going on from where one stopped.
+    pg.goto('http://localhost:8931/night-train-s1e2.html'); pg.wait_for_timeout(1500)
+    a = ask('about()'); check('gathers what a page says about its film', a['heading'] == 'Night Train' and a['meta']['og:title'] == 'Night Train S01E02' and a['url'].endswith('s1e2.html'), a)
+    st = ask('status()'); check('a new page starts from zero', st['played'] < 3000 and st['video']['duration'] > 300000, st)
+    ask('resume(200000, 330000)'); pg.wait_for_timeout(2500); t = ask('status()')['video']['time']; check('goes on where the viewer stopped', 199000 < t < 206000, t)
+    before = ask('status()')['played']; pg.frames[1].evaluate('v.currentTime = 300'); pg.wait_for_timeout(2500); gone = ask('status()')['played'] - before; check('a jump is not watching time', 500 < gone < 5500, gone)
+    pg.frames[1].evaluate('v.pause()'); pg.wait_for_timeout(300); before = ask('status()')['played']; pg.wait_for_timeout(2500); check('nor is a pause', ask('status()')['played'] == before)
+    ask('resume(100000, 999000)'); pg.wait_for_timeout(300); check('another video is left alone', ask('status()')['video']['time'] >= 300000)
+    pg.evaluate("history.pushState({}, '', '/other?v=2'); document.title = 'Another film'"); a = ask('about()'); check('after a change without loading, old facts are left out', a['meta'] == {} and a['title'] == 'Another film', a)
     check('no page errors', not errors, errors)
     b.close()
 sys.exit(bool(fails))

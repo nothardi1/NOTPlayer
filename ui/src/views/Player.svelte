@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { api } from '../lib/api';
   import Icon from '../parts/Icon.svelte';
   import SubPanel from '../parts/SubPanel.svelte';
+  import { library } from '../lib/library.svelte';
   import { app } from '../lib/state.svelte';
   import { SubSession } from '../lib/subs.svelte';
   import { clock, num } from '../lib/text';
@@ -39,6 +41,12 @@
   });
 
   $effect(() => subs.follow(time * 1000));
+
+  // Films of one's own count for the total time too.
+  onMount(() => {
+    const timer = setInterval(() => { if (video && !video.paused && !video.ended) library.play(null, 0, 0, 5000).catch(() => {}); }, 5000);
+    return () => { clearInterval(timer); api.keep().catch(() => {}); };
+  });
 
   const SUBTITLE = /\.(srt|vtt|ass|ssa|zip)$/i;
   function take(list: FileList | null | undefined) {

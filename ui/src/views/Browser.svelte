@@ -4,10 +4,12 @@
   import SubPanel from '../parts/SubPanel.svelte';
   import { api, on } from '../lib/api';
   import { subtitleFont } from '../lib/font';
+  import { library } from '../lib/library.svelte';
   import { hostOf, toUrl } from '../lib/sites';
   import { app } from '../lib/state.svelte';
   import { SubSession } from '../lib/subs.svelte';
   import { num } from '../lib/text';
+  import type { PageStatus, Title } from '../lib/types';
 
   let area: HTMLDivElement;
   let field = $state<HTMLInputElement>();
@@ -27,6 +29,38 @@
   const paused = $derived(app.settings.pausedHosts.includes(fullHost));
   const starred = $derived(app.settings.bookmarks.some((b) => b.url === url));
   const blocked = $derived(Math.max(0, app.shield.blocked - blockedBefore));
+
+  /** The film or episode this page is about, as far as the page says. */
+  let film = $state.raw<Title | null>(null);
+  const mine = $derived(library.of(film?.key));
+  let looks = 0;
+  let about = '';
+  async function look(st: PageStatus) {
+    // Again when the page changes, and a few times while it is still filling in.
+    const now = st.page + st.url + st.title;
+    if (now !== about) { if (!about.startsWith(st.page) || !about.includes(st.url)) film = null; about = now; looks = 0; }
+    if (![0, 2, 6, 14].includes(looks++)) return;
+    const found = await api.about().catch(() => null);
+    if (about === now && found) film = found;
+  }
+
+  /** Watching time not handed in yet, and up to where this page's own count is known. */
+  let owed = 0;
+  let counted = { page: '', ms: 0 };
+  let video: PageStatus['video'] = null;
+  function watch(st: PageStatus) {
+    if (st.page !== counted.page) { hand(); counted = { page: st.page, ms: 0 }; }
+    owed += Math.max(0, st.played - counted.ms);
+    counted.ms = st.played;
+    video = st.video;
+    if (owed >= 5000 || (owed > 0 && st.video?.paused)) hand();
+  }
+  function hand() {
+    if (owed <= 0) return;
+    const ms = owed;
+    owed = 0;
+    library.play(film, video?.time ?? 0, video?.duration ?? 0, ms).catch(() => {});
+  }
 
   let position = 0;
   let shownAt = 0;
@@ -101,7 +135,11 @@
         if (e.loading) { subs.reset(); popup = ''; }
         url = e.url;
         loading = e.loading;
-        if (!e.loading) remember();
+        if (!e.loading) {
+          remember();
+          // Kept until the video is there, because some pages load twice.
+          if (app.resume) api.resume(app.resume.position, app.resume.duration).catch(() => {});
+        }
       } else if (e.type === 'title') { title = e.title; remember(); }
       else if (e.type === 'popup') popup = e.url;
       else if (e.type === 'crashed') { crashed = true; loading = false; }
@@ -115,6 +153,9 @@
       asking = false;
       app.shield = shield;
       if (!st) return;
+      watch(st);
+      look(st);
+      if (app.resume && st.video && Math.abs(st.video.duration - app.resume.duration) < 4000 && st.video.time > app.resume.position - 10_000) app.resume = null;
       if (st.video) { position = st.video.time; subs.follow(position); }
       if (st.tracks.length) subs.found(st.tracks);
     }, 1000);
@@ -123,7 +164,10 @@
       resize.disconnect();
       off.then((f) => f());
       subs.destroy();
+      hand();
+      app.resume = null;
       api.close().catch(() => {});
+      api.keep().then(() => library.sync(true)).catch(() => {});
     };
   });
 
@@ -134,9 +178,16 @@
   });
 </script>
 
+{#snippet marks()}
+  {#if film}
+    <button class={['btn mark', { on: mine?.watched }]} aria-pressed={!!mine?.watched} onclick={() => library.toggle(film!, 'watched')}><Icon name="watched" size={20} /><span>سەیرکراو</span></button>
+    <button class={['btn mark', { on: mine?.later }]} aria-pressed={!!mine?.later} onclick={() => library.toggle(film!, 'later')}><Icon name="later" size={20} fill={!!mine?.later} /><span>دواتر</span></button>
+  {/if}
+{/snippet}
+
 <div class={['browser', { panel }]}>
   <header>
-    <button class="icon-btn" onclick={() => app.home()} aria-label="گەڕانەوە بۆ سەرەکی"><Icon name="home" /></button>
+    <button class="icon-btn" onclick={() => app.home()} aria-label={app.back === 'home' ? 'گەڕانەوە بۆ سەرەکی' : 'گەڕانەوە'}><Icon name={app.back === 'home' ? 'home' : 'close'} /></button>
     <span class="arrows">
       <button class="icon-btn" onclick={() => api.nav('back')} aria-label="پەڕەی پێشوو"><Icon name="right" /></button>
       <button class="icon-btn" onclick={() => api.nav('forward')} aria-label="پەڕەی دواتر"><Icon name="left" /></button>
@@ -150,6 +201,7 @@
       {/if}
       <button type="button" class={['icon-btn', { on: starred }]} aria-pressed={starred} onclick={star} aria-label="هێشتنەوە لە ماڵپەڕەکانم"><Icon name="star" size={19} fill={starred} /></button>
     </form>
+    <div class="marks top">{@render marks()}</div>
     <button class={['shield', { off: paused || !app.settings.shield }]} aria-pressed={!paused} onclick={toggleShield} disabled={!app.settings.shield} aria-label="ڕێگری لە ڕیکلام بۆ {host}">
       <Icon name={paused || !app.settings.shield ? 'shieldOff' : 'shield'} size={20} /><span>{paused || !app.settings.shield ? 'ناچالاک' : num(blocked)}</span>
     </button>
@@ -172,18 +224,24 @@
       <div class="crash"><p>ئەم پەڕەیە لە کار کەوت.</p><button class="btn main" onclick={() => visit(url)}>دووبارە بیکەرەوە</button></div>
     {/if}
   </div>
+  {#if film}<div class="marks bottom">{@render marks()}</div>{/if}
   {#if panel}<div class="side"><SubPanel {subs} page onclose={() => (panel = false)} /></div>{/if}
 </div>
 
 <style>
-  .browser { height: 100%; padding-bottom: var(--safe-bottom); display: grid; grid-template: auto auto 1fr / minmax(0, 1fr); grid-template-areas: 'head' 'strip' 'area'; }
-  .browser.panel { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: 'head head' 'strip strip' 'area side'; }
+  .browser { height: 100%; padding-bottom: var(--safe-bottom); display: grid; grid-template: auto auto 1fr auto / minmax(0, 1fr); grid-template-areas: 'head' 'strip' 'area' 'marks'; }
+  .browser.panel { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: 'head head' 'strip strip' 'area side' 'marks marks'; }
   header { grid-area: head; position: relative; display: flex; align-items: center; gap: 0.35rem; padding: calc(var(--safe-top) + 0.4rem) 0.6rem 0.4rem; background: var(--card); }
   .arrows { display: flex; }
   form { flex: 1; min-width: 0; display: flex; align-items: center; max-width: 720px; margin-inline: auto; background: var(--night); border-radius: 14px; height: 44px; }
   form input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; text-align: left; user-select: text; }
   .address { flex: 1; min-width: 0; height: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .on { color: var(--sun); }
+  .marks { display: flex; gap: 0.4rem; }
+  .marks.bottom { display: none; grid-area: marks; padding: 0.4rem 0.6rem; background: var(--card); }
+  .mark { padding-inline: 0.85rem; white-space: nowrap; }
+  .mark.on, .mark.on:hover:not(:disabled) { background: var(--good); color: #04210f; }
+  :global(:root[data-theme='light']) .mark.on { color: #fff; }
   .shield { display: flex; align-items: center; gap: 0.35rem; min-height: 44px; padding: 0 0.7rem; color: var(--good); font-weight: 600; border-radius: 12px; }
   .shield:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 10%, transparent); }
   .shield.off { color: var(--muted); }
@@ -194,12 +252,15 @@
   .area { grid-area: area; background: #000; min-height: 0; }
   .side { grid-area: side; min-height: 0; }
   .crash { height: 100%; display: grid; place-content: center; justify-items: center; gap: 1rem; color: #f4f6fd; }
+  @media (max-width: 1000px) { .marks.top span { display: none; } }
   @media (max-width: 760px) {
-    .arrows { display: none; }
+    .arrows, .marks.top { display: none; }
+    .marks.bottom { display: flex; }
+    .marks.bottom :global(.mark) { flex: 1; }
     header { gap: 0.1rem; padding-inline: 0.3rem; }
     .shield { padding: 0 0.4rem; }
     .cc { width: 48px; padding: 0; } .cc span { display: none; }
-    .browser.panel { grid-template: auto auto minmax(180px, 38%) minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: 'head' 'strip' 'area' 'side'; }
+    .browser.panel { grid-template: auto auto minmax(180px, 38%) auto minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: 'head' 'strip' 'area' 'marks' 'side'; }
     .side { border: 0; }
   }
 </style>

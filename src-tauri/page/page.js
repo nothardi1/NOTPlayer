@@ -15,7 +15,8 @@
 
   // -------------------------------------------------- top frame: what we know
   const tracks = new Map(); // id -> { label, lang, cues | raw }
-  let video = null;         // latest { time, duration, paused }
+  let video = null;         // latest { time, duration, paused, poster }
+  const played = new Map(); // frame -> milliseconds a video really played there
   let shown = null;         // last "show" message, repeated to frames that load later
 
   function onTop(m) {
@@ -23,9 +24,12 @@
       if (!tracks.has(m.id) && tracks.size >= MAX_TRACKS) return;
       tracks.set(m.id, m.track);
     } else if (m.type === 'video') {
-      video = m.video;
-    } else if (m.type === 'hello' && shown) {
-      apply(shown);
+      const { frame, played: ms, ...rest } = m.video;
+      video = rest;
+      if (played.has(frame) || played.size < 200) played.set(frame, ms);
+    } else if (m.type === 'hello') {
+      if (shown) apply(shown);
+      if (goingOn) goOn(goingOn);
     }
   }
 
@@ -35,6 +39,7 @@
     e.stopImmediatePropagation();
     if (m.type === 'show') apply(m);
     else if (m.type === 'patch') patch(m);
+    else if (m.type === 'resume') goOn(m);
     else if (isTop) onTop(m);
   }, true);
 
@@ -140,7 +145,25 @@
       main = v;
       toTop({ type: 'hello' });
     }
-    if (v === main) { readTracks(v); report(); }
+    if (v === main) { readTracks(v); count(e.type); report(); resume(); }
+  }
+
+  // How long it really played, so that jumps and pauses do not count.
+  let ran = 0, since = 0;
+  function count(event) {
+    const now = performance.now();
+    // While playing, `timeupdate` comes several times a second. A longer gap was a pause or a sleeping computer.
+    if (since) ran += Math.min(now - since, 6000);
+    since = main.paused || event === 'pause' ? 0 : now;
+  }
+
+  // Goes on where the viewer stopped, once, and only in the same video.
+  let from = null;
+  function resume() {
+    if (!from || !isFinite(main.duration) || Math.abs(main.duration * 1000 - from.duration) > 4000) return;
+    const at = from.time / 1000;
+    from = null;
+    if (main.currentTime < at - 5) try { main.currentTime = at; } catch {}
   }
   // Media events do not bubble, but they can be captured.
   for (const ev of ['loadedmetadata', 'playing', 'pause', 'seeked', 'durationchange']) document.addEventListener(ev, consider, true);
@@ -151,7 +174,7 @@
     consider(e);
   }, true);
   function report() {
-    toTop({ type: 'video', video: { time: Math.round(main.currentTime * 1000), duration: isFinite(main.duration) ? Math.round(main.duration * 1000) : 0, paused: main.paused } });
+    toTop({ type: 'video', video: { time: Math.round(main.currentTime * 1000), duration: isFinite(main.duration) ? Math.round(main.duration * 1000) : 0, paused: main.paused, poster: (main.poster || '').slice(0, 1500), frame: frameId, played: Math.round(ran) } });
   }
 
   // ------------------------------------------------------ drawing subtitles
@@ -253,10 +276,62 @@
     ownCues = [];
   }
 
+  let goingOn = null;
+  function goOn(m) {
+    if (isTop) goingOn = m;
+    toChildren(m);
+    from = m.from;
+    if (main) resume();
+  }
+
+  // -------------------------------------------- which film is this page about?
+  const start = location.href.split('#')[0];
+  const cut = (s, n = 300) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  function items() {
+    const out = [];
+    const number = (v) => { const n = parseInt(v, 10); return n >= 0 && n < 1e5 ? n : null; };
+    const walk = (o, depth) => {
+      if (!o || typeof o !== 'object' || depth > 4 || out.length > 20) return;
+      if (Array.isArray(o)) return o.forEach((x) => walk(x, depth + 1));
+      const kind = [].concat(o['@type'] ?? []).join(' ');
+      if (/Movie|TVSeries|TVSeason|Episode/.test(kind)) {
+        const image = [].concat(o.image ?? [])[0];
+        out.push({ kind: cut(kind, 60), name: cut(o.name), image: cut(image?.url ?? image, 1500), series: cut(o.partOfSeries?.name), season: number(o.partOfSeason?.seasonNumber ?? o.seasonNumber), episode: number(o.episodeNumber) });
+      }
+      for (const k of ['@graph', 'mainEntity', 'itemReviewed']) walk(o[k], depth + 1);
+    };
+    for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+      if (s.textContent.length < 3e5) try { walk(JSON.parse(s.textContent), 0); } catch {}
+    }
+    return out;
+  }
+  /** The tallest picture near the top that has the shape of a film poster. */
+  function picture() {
+    let best = '', most = 0;
+    for (const i of [...document.images].slice(0, 150)) {
+      const [w, h] = [i.naturalWidth, i.naturalHeight], r = i.getBoundingClientRect();
+      if (w < 120 || h < w * 1.2 || h > w * 1.9 || r.width < 60 || r.top + scrollY > 1600) continue;
+      if (r.width * r.height > most * 1.3) { most = r.width * r.height; best = i.currentSrc || i.src; }
+    }
+    return cut(best, 1500);
+  }
+  function about() {
+    const meta = {};
+    for (const m of document.querySelectorAll('meta[property^="og:"],meta[name^="og:"],meta[name^="twitter:"],meta[property^="twitter:"]')) {
+      meta[(m.getAttribute('property') || m.name).toLowerCase()] ??= cut(m.content, 1500);
+    }
+    const title = cut(document.title);
+    // A page that goes on to another film without loading often forgets to change what it says about itself.
+    const old = location.href.split('#')[0] !== start && !(meta['og:title'] && title.includes(meta['og:title']));
+    return { url: location.href, title, heading: cut(document.querySelector('h1')?.textContent), meta: old ? {} : meta, items: old ? [] : items(), poster: video?.poster ?? '', picture: picture() };
+  }
+
   // -------------------------------------------------- questions from the app
-  const count = (t) => (t.cues ? t.cues.length : (t.raw.match(/-->|Dialogue:/g) || []).length);
+  const size = (t) => (t.cues ? t.cues.length : (t.raw.match(/-->|Dialogue:/g) || []).length);
   const api = Object.freeze({
-    status: () => ({ video, tracks: [...tracks].map(([id, t]) => ({ id, label: t.label, lang: t.lang, count: count(t) })) }),
+    status: () => ({ video, tracks: [...tracks].map(([id, t]) => ({ id, label: t.label, lang: t.lang, count: size(t) })), played: [...played.values()].reduce((a, b) => a + b, 0), page: frameId, url: location.href, title: cut(document.title) }),
+    about,
+    resume: (time, duration) => { goOn({ type: 'resume', from: { time, duration } }); return true; },
     track: (id) => tracks.get(id) || null,
     show: (m) => { apply({ type: 'show', cues: m.cues, opts: m.opts, font: m.font }); return true; },
     patch: (lines) => { patch({ type: 'patch', lines }); return true; },

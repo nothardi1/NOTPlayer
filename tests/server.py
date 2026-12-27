@@ -17,6 +17,8 @@ class Google(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     def log_message(self, *a): pass
     def do_GET(self):
+        if self.path == '/admins.json':
+            google['asked'] = google.get('asked', 0) + 1; out = json.dumps({'keys': google.get('admins', [])}).encode(); self.send_response(200); self.send_header('content-length', str(len(out))); self.end_headers(); self.wfile.write(out); return
         ok = self.headers['x-goog-api-key'] == KEY; out = b'{}' if ok else b'{"error":{"message":"API key not valid"}}'
         self.send_response(200 if ok else 400); self.send_header('content-length', str(len(out))); self.end_headers(); self.wfile.write(out)
     def do_POST(self):
@@ -36,7 +38,7 @@ if PHP: work.mkdir(); shutil.copy(root / 'docs/admin/translate.php', work)
 else: shutil.copytree(root / 'server', work, ignore=shutil.ignore_patterns('node_modules', '.wrangler'))
 env = {k: v for k, v in os.environ.items() if 'proxy' not in k.lower()} | {'WRANGLER_SEND_METRICS': 'false', 'CI': '1'}
 log = open(work.parent / 'log.txt', 'w')
-env |= {'PHP_CLI_SERVER_WORKERS': '10', 'NP_GOOGLE': 'http://127.0.0.1:9200/', 'NP_PER_PERSON': '60'}
+env |= {'PHP_CLI_SERVER_WORKERS': '10', 'NP_GOOGLE': 'http://127.0.0.1:9200/', 'NP_GITHUB': 'http://127.0.0.1:9200/admins.json', 'NP_PER_PERSON': '60'}
 server = subprocess.Popen(['php', '-S', '127.0.0.1:8787', '-t', str(work)] if PHP else [sys.argv[1], 'dev', '--port', '8787', '--ip', '127.0.0.1', '--var', 'GOOGLE:http://127.0.0.1:9200/', 'GEMINI_KEY:' + KEY, 'PER_PERSON:60'], cwd=work, env=env, stdout=log, stderr=log)
 AT = 'http://127.0.0.1:8787' + ('/translate.php' if PHP else '')
 def ask(path, body=None):
@@ -58,7 +60,23 @@ try:
         check('nobody can change it afterwards', 'name="key"' not in browser('another-key-0123456789ab') and KEY in (work / 'notplayer-key.php').read_text())
         def raw(path): return ask.__globals__['urllib'].request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:8787' + path, timeout=9).read()
         check('the key file shows nothing', raw('/notplayer-key.php') == b'')
-    status, body, head = ask('/'); check('it starts, with key and memory', json.loads(body) == {'app': 'NOTPlayer', 'key': True, 'memory': True}, body)
+        # Accounts. Only the owner, whose key's fingerprint is in the project, can make them.
+        import hashlib; ADMIN = 'ab' * 32; J = lambda r: (r[0], json.loads(r[1])); people = lambda action='list', name='', password='', admin=ADMIN: J(ask('/people', {'admin': admin, 'action': action, 'name': name, 'password': password}))
+        check('a stranger cannot make accounts', people('add', 'x', 'secret-1')[0] == 403 and people(admin='no')[0] == 403); check('and does not make it ask GitHub each time', google['asked'] == 1, google['asked'])
+        google['admins'] = [hashlib.sha256(ADMIN.encode()).hexdigest()]; time.sleep(5); check('the owner can', people() == (200, {'people': []}), people())
+        check('a short password or odd name is refused', people('add', 'Ali', '123')[0] == 422 and people('add', '<b>', 'secret-1')[0] == 422)
+        made = people('add', 'Hardi', 'secret-1'); check('an account is made', made[0] == 200 and made[1]['people'][0]['name'] == 'Hardi', made); check('only once', people('add', 'hardi ', 'secret-2')[0] == 409); people('add', 'هەردی', 'نهێنی-١٢٣')
+        check('names can be Kurdish', J(ask('/login', {'name': 'هەردی', 'password': 'نهێنی-١٢٣'}))[1].get('name') == 'هەردی')
+        r = subprocess.run(['cargo', 'test', '-q', '-p', 'notplayer-core', '--', '--ignored', 'two_devices_with_one_account', '--nocapture'], cwd=root, env=env | {'NP_SERVER': AT}, capture_output=True, text=True); check('two devices keep the same lists', r.returncode == 0 and '1 passed' in r.stdout, r.stdout[-1500:] + r.stderr[-300:])
+        check('the owner sees how many, not what', {p['name']: p['films'] for p in people()[1]['people']} == {'Hardi': 820, 'هەردی': 0} and set(people()[1]['people'][0]) == {'name', 'made', 'seen', 'films'}, people())
+        t = J(ask('/login', {'name': 'Hardi', 'password': 'secret-1'}))[1]['token']; sync = lambda t: ask('/sync', {'token': t, 'since': 10 ** 6, 'records': []})[0]; check('a sign-in holds', sync(t) == 200)
+        people('password', 'Hardi', 'secret-2'); check('a new password signs everyone out', sync(t) == 401 and ask('/login', {'name': 'Hardi', 'password': 'secret-1'})[0] == 401)
+        t = J(ask('/login', {'name': 'Hardi', 'password': 'secret-2'}))[1]['token']; far = {'key': 'k', 'value': '{}', 'changed': 10 ** 15}; ask('/sync', {'token': t, 'since': 0, 'records': [far, 7, {'key': 5}]}); got = J(ask('/sync', {'token': t, 'since': 0, 'records': []}))[1]; mine = [x for x in J(ask('/sync', {'token': t, 'since': got['rev'], 'records': []}))[1]['records']]; check('odd records do no harm', mine == [] or got['more'])
+        check('someone else sees nothing of it', J(ask('/sync', {'token': J(ask('/login', {'name': 'هەردی', 'password': 'نهێنی-١٢٣'}))[1]['token'], 'since': 0, 'records': []}))[1]['records'] == [])
+        people('remove', 'Hardi'); check('an account can be removed', len(people()[1]['people']) == 1 and sync(t) == 401)
+        codes = [ask('/login', {'name': 'هەردی', 'password': f'guess-{i}'})[0] for i in range(12)]; check('guessing is stopped', codes[:9] == [401] * 9 and codes[-1] == 429, codes)
+        db = b''.join(f.read_bytes() for f in (work / 'notplayer-data').iterdir() if f.is_file()); check('neither passwords nor sign-ins can be read from the file', b'secret-2' not in db and t.encode() not in db)
+    status, body, head = ask('/'); check('it starts, with key and memory', json.loads(body) == {'app': 'NOTPlayer', 'key': True, 'memory': True} | ({'accounts': True} if PHP else {}), body)
     film = '0123456789abcdef' * 2
     check('an unknown film is empty', json.loads(ask('/film/' + film)[1]) == {'lines': []})
     good = {'film': film, 'at': [4, 5], 'lines': ['Hello there', 'Go\nnow'], 'context': ['Before']}

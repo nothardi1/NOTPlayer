@@ -2,8 +2,9 @@ import { api, asFailure, on } from './api';
 import { errorText } from './text';
 import type { AppInfo, Insets, Release, Section, Settings, ShieldStatus } from './types';
 import builtIn from './built-in.json';
+import { library } from './library.svelte';
 
-export type View = 'home' | 'browser' | 'player' | 'subs' | 'settings';
+export type View = 'home' | 'list' | 'search' | 'browser' | 'player' | 'subs' | 'settings';
 
 class AppState {
   view = $state<View>('home');
@@ -20,6 +21,10 @@ class AppState {
   update = $state<{ release: Release | null; phase: 'hidden' | 'ready' | 'loading' | 'installing'; progress: number }>({ release: null, phase: 'hidden', progress: 0 });
   /** Address the browser view should open next. */
   goto = $state('');
+  /** Where the viewer stopped last time in the page that opens next. */
+  resume: { position: number; duration: number } | null = null;
+  /** The view to return to from a page. */
+  back = $state<View>('home');
 
   #toastTimer = 0;
   #saveTimer = 0;
@@ -42,12 +47,14 @@ class AppState {
     if (saved) { this.sections = saved.sections; this.shared = !!saved.translator; }
     if (this.info.insets) this.#insets(this.info.insets);
     [this.shield, this.offline] = await Promise.all([api.shieldStatus(), api.offlineStatus()]);
+    await library.load().catch(() => {});
     this.ready = true;
+    library.sync();
     const look = () => this.checkUpdate().catch(() => {});
     look();
     setInterval(look, 6 * 3600_000);
     this.refreshSites();
-    window.addEventListener('focus', () => this.refreshSites());
+    window.addEventListener('focus', () => { this.refreshSites(); library.sync(); });
   }
 
   /** GitHub itself passes on changes about every five minutes. */
@@ -113,15 +120,17 @@ class AppState {
     this.#saveTimer = window.setTimeout(write, 400);
   }
 
-  open(url: string) {
+  open(url: string, resume: { position: number; duration: number } | null = null) {
     this.goto = url;
+    this.resume = resume;
+    if (this.view !== 'browser') this.back = this.view;
     this.view = 'browser';
   }
 
   /** Leaving the browser view also closes the page. */
   home() {
     this.goto = '';
-    this.view = 'home';
+    this.view = this.view === 'browser' ? this.back : 'home';
     this.refreshSites();
   }
 

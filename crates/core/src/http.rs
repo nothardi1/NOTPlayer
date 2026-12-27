@@ -46,6 +46,23 @@ pub fn get_within(url: &str, headers: &[(&str, &str)], max: u64, limit: Duration
     Ok(body)
 }
 
+/// A web page as text, with the address it was found at in the end.
+pub fn get_page(url: &str, headers: &[(&str, &str)], max: u64, limit: Duration) -> Result<(url::Url, String)> {
+    use ureq::ResponseExt;
+    let mut req = agent(limit).get(url);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let mut res = req.call().map_err(net)?;
+    let status = res.status().as_u16();
+    let at = url::Url::parse(&res.get_uri().to_string()).map_err(|e| Error::Network(e.to_string()))?;
+    let body = res.body_mut().with_config().limit(max).read_to_vec().map_err(net)?;
+    if !(200..300).contains(&status) {
+        return Err(status_error(status, &body));
+    }
+    Ok((at, String::from_utf8_lossy(&body).into_owned()))
+}
+
 pub fn post_json(
     url: &str,
     headers: &[(&str, &str)],

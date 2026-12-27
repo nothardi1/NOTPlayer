@@ -1,6 +1,8 @@
-وەرگێڕان زۆر خێراتر بووە، لەگەڵ فیلمەکەدا دەڕوات و دەتوانێت بەبێ کلیل کار بکات.
+دوا فیلم و زنجیرەت لە سەرەوەی ئەپەکە دەبینیت، لیستی «سەیرکراو» و «دواتر» زیاد کراوە، و بە یەک گەڕان لە هەموو ماڵپەڕەکاندا دەگەڕێیت.
 
-- Translation is much faster: it starts with the scene you are watching, and follows when you skip to another one
-- It no longer stops when the connection drops, when Google is busy, or when one line is refused
-- Viewers no longer need a key of their own once the owner has set up translation for everyone
-- The home screen's list of sites is loaded online, so new sites appear without updating the app
+- The last film or episode is on top of the home screen, with its picture, and goes on where you stopped.
+- The app counts how long you have been watching in total.
+- Buttons "Watched" and "Watch later" on every film. Name, episode and picture are found by themselves, also from a pasted link.
+- One search looks into every website of the list.
+- With an account from the owner, the lists are the same on all your devices.
+- Pages open faster while the websites' icons are still loading.

@@ -4,6 +4,8 @@ A Kurdish (Sorani) app for watching on Windows and Android, written in Rust with
 
 - **Browser without ads.** Opens any website inside the app. Ads, trackers and pop-ups are blocked by the engine from the Brave browser with the EasyList and uBlock Origin lists, which also handle many "turn off your ad blocker" messages.
 - **Kurdish subtitles on any page.** Finds the English subtitles a site loads, translates them to Sorani and draws them over the video.
+- **Lists.** The last film or episode is on top of the home screen and goes on where it stopped. Films can be marked as watched or kept for later, with name, episode and picture found from the page or a pasted link. The app also counts the total watching time.
+- **One search for all sites.** Asks each site's own search page and shows the results together. Where a site's answer cannot be read, its search page opens instead.
 - **Player** for your own video files, with the same subtitle tools.
 - **Subtitle editor.** Open SRT, VTT, ASS or ZIP, translate, correct, and save as SRT.
 
@@ -49,7 +51,16 @@ Then enter the server's address on the admin page and save.
 - Viewers' addresses are not stored. Google may use what is sent with a free key to improve its products.
 - [Google's terms](https://ai.google.dev/gemini-api/terms) ask for a paid key if the app is offered to people in the EU, Switzerland or the UK, and do not allow apps meant for people under 18.
 
-To test them on your computer: `python tests/server.py php` and `python tests/server.py <path to wrangler>`.
+## Accounts
+
+With `translate.php` as the server, the owner can hand out accounts in the section **هەژماری بەکارهێنەران** of the admin page. Someone who signs in has the same lists and watching time on all devices. Without an account, the lists stay on the device.
+
+- The server keeps names, scrambled passwords (bcrypt), and each account's lists in `notplayer-data/films.sqlite` next to `translate.php`. Whoever can open that file can read what people watched. The admin page shows only how many films a list has.
+- Forgotten passwords are replaced by the owner on the admin page. That signs the person out everywhere.
+- The admin page proves to the server that it belongs to the owner through `data/admins.json`: a fingerprint that only someone with write access to this repository can put there. The GitHub key itself is never sent to the server.
+- The version for Cloudflare has no accounts.
+
+To test the servers on your computer: `python tests/server.py php` and `python tests/server.py <path to wrangler>`.
 
 ## Publish a new version
 
@@ -57,7 +68,7 @@ NOTPlayer looks for new versions in this repository's releases and updates itsel
 
 1. Raise `version` in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/core/Cargo.toml` and `plugins/browser/Cargo.toml`.
 2. Write what changed in `NEWS.md`. The app shows its first lines.
-3. Commit and push. Then open **Releases > Draft a new release**, type the same number as the tag, for example `v0.3.0`, and press **Publish release**. The files are added about 15 minutes later. Pushing the tag with git does the same.
+3. Commit and push. Then open **Releases > Draft a new release**, type the same number as the tag, for example `v0.4.0`, and press **Publish release**. The files are added about 15 minutes later. Pushing the tag with git does the same.
 
 ### Signing key for Android
 

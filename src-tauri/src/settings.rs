@@ -63,17 +63,25 @@ impl Default for Settings {
 
 impl Settings {
     pub fn load(file: &Path) -> Self {
-        fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        read(file).unwrap_or_default()
     }
 
-    /// Writes to a temporary file first, so a crash cannot leave half a file.
     pub fn save(&self, file: &Path) -> Result<(), String> {
-        let dir = file.parent().ok_or("no settings folder")?;
-        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let tmp = file.with_extension("tmp");
-        let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, file)).map_err(|e| e.to_string())
+        write(file, self)
     }
+}
+
+pub fn read<T: serde::de::DeserializeOwned>(file: &Path) -> Option<T> {
+    serde_json::from_slice(&fs::read(file).ok()?).ok()
+}
+
+/// Writes to a temporary file first, so a crash cannot leave half a file.
+pub fn write(file: &Path, what: &impl Serialize) -> Result<(), String> {
+    let dir = file.parent().ok_or("no settings folder")?;
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let tmp = file.with_extension("tmp");
+    let json = serde_json::to_vec_pretty(what).map_err(|e| e.to_string())?;
+    fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, file)).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

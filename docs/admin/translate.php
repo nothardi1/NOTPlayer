@@ -9,8 +9,19 @@
  *   GET  translate.php/film/<id>   {"lines":[[place, check, text], ...]}
  *   POST translate.php/translate   {film, at:[place, ...], lines:[...], context:[...]}
  *
- * The version for Cloudflare in `server/` does the same.
+ * It also keeps the lists of viewers who have an account. The owner makes the
+ * accounts on the admin page, and is known by `data/admins.json` in the project:
+ * only someone who can change the project can put a key there.
+ *
+ *   POST translate.php/login   {name, password}            {name, token}
+ *   POST translate.php/logout  {token}
+ *   POST translate.php/sync    {token, since, records}     {records, rev, more}
+ *   POST translate.php/people  {admin, action, name, password}
+ *
+ * The version for Cloudflare in `server/` translates too, but has no accounts.
  */
+const PROJECT = 'nothardi1/NOTPlayer';
+const MOST_RECORDS = 6000; // Films and series one account may hold.
 const PER_PERSON = 400;  // Requests one viewer may make per day. A new film takes about 14.
 const IN_TOTAL = 20000;  // Requests all viewers together may make per day.
 
@@ -48,6 +59,10 @@ if ($path === '' && preg_match('~\.php(/[^?]*)~', $_SERVER['REQUEST_URI'] ?? '',
 if ($method === 'OPTIONS') { header('Access-Control-Max-Age: 86400'); exit; }
 if ($method === 'GET' && preg_match('~^/film/([0-9a-f]{32})$~', $path, $m)) remembered($m[1]);
 elseif ($method === 'POST' && $path === '/translate') translate();
+elseif ($method === 'POST' && $path === '/login') login();
+elseif ($method === 'POST' && $path === '/logout') logout();
+elseif ($method === 'POST' && $path === '/sync') sync();
+elseif ($method === 'POST' && $path === '/people') people();
 elseif ($path === '' || $path === '/') page($method);
 else refuse(404, 'nothing here');
 exit;
@@ -181,6 +196,12 @@ function db(): ?PDO {
         $db->exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL');
         $db->exec('CREATE TABLE IF NOT EXISTS parts (film TEXT, at INTEGER, day INTEGER, lines TEXT, PRIMARY KEY (film, at)) WITHOUT ROWID');
         $db->exec('CREATE TABLE IF NOT EXISTS uses (day INTEGER, who TEXT, n INTEGER, PRIMARY KEY (day, who)) WITHOUT ROWID');
+        $db->exec('CREATE TABLE IF NOT EXISTS people (name TEXT PRIMARY KEY, shown TEXT, password TEXT, made INTEGER, seen INTEGER) WITHOUT ROWID');
+        $db->exec('CREATE TABLE IF NOT EXISTS visits (token TEXT PRIMARY KEY, name TEXT, seen INTEGER) WITHOUT ROWID');
+        $db->exec('CREATE TABLE IF NOT EXISTS records (name TEXT, key TEXT, value TEXT, changed INTEGER, rev INTEGER, PRIMARY KEY (name, key)) WITHOUT ROWID');
+        $db->exec('CREATE INDEX IF NOT EXISTS news ON records (name, rev)');
+        $db->exec('CREATE TABLE IF NOT EXISTS tries (who TEXT, at INTEGER)');
+        $db->exec('CREATE TABLE IF NOT EXISTS admins (key TEXT PRIMARY KEY, seen INTEGER) WITHOUT ROWID');
         $db->exec('CREATE TABLE IF NOT EXISTS resting (model TEXT PRIMARY KEY, until INTEGER, daily INTEGER) WITHOUT ROWID');
     } catch (Throwable $e) {
         error_log('NOTPlayer memory: ' . $e->getMessage());
@@ -253,12 +274,154 @@ function allowed(string $key): bool {
     return ($n[$who] ?? 0) <= (int)(getenv('NP_PER_PERSON') ?: PER_PERSON) && ($n['all'] ?? 0) <= IN_TOTAL;
 }
 
+// -------------------------------------------------------------------- accounts
+function reply(array $what): void {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode($what, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+}
+function body(int $most): ?array {
+    $text = file_get_contents('php://input', false, null, 0, $most + 1);
+    $a = strlen($text) > $most ? null : json_decode($text, true, 8);
+    if (!is_array($a)) { refuse(422, 'not understood'); return null; }
+    if (!db()) { refuse(503, 'this server cannot remember anything'); return null; }
+    return $a;
+}
+function text(array $a, string $k, int $most): string {
+    $t = $a[$k] ?? '';
+    return is_string($t) && strlen($t) <= $most ? $t : '';
+}
+/** Names are the same in capital and small letters. */
+function name_(string $shown): string {
+    $n = mb_strtolower(trim($shown), 'UTF-8');
+    return preg_match('/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._\-]{0,31}$/uD', $n) ? $n : '';
+}
+
+function login(): void {
+    if (!($a = body(2000))) return;
+    $name = name_(text($a, 'name', 200));
+    $who = substr(hash('sha256', $name . '|' . ($_SERVER['REMOTE_ADDR'] ?? '')), 0, 16);
+    run_('DELETE FROM tries WHERE at < ?', [time() - 900]);
+    // One address may guess ten times in a quarter of an hour, all together a hundred times for one name.
+    $tries = array_column(run_('SELECT who, count(*) AS n FROM tries WHERE who IN (?, ?) GROUP BY who', [$who, "name:$name"]), 'n', 'who');
+    if (($tries[$who] ?? 0) >= 10 || ($tries["name:$name"] ?? 0) >= 100) { refuse(429, 'too many tries, wait 15 minutes'); return; }
+    $person = run_('SELECT * FROM people WHERE name = ?', [$name])[0] ?? null;
+    // Takes the same time for a name that does not exist.
+    $hash = $person['password'] ?? '$2y$10$abcdefghijklmnopqrstuuWv8Xq0T3n0p2QyJ1mXo6yqv7n1lq5bK';
+    if (!password_verify(text($a, 'password', 200), $hash) || !$person) {
+        foreach ([$who, "name:$name"] as $w) run_('INSERT INTO tries (who, at) VALUES (?, ?)', [$w, time()]);
+        refuse(401, 'wrong name or password');
+        return;
+    }
+    $token = bin2hex(random_bytes(24));
+    run_('INSERT INTO visits (token, name, seen) VALUES (?, ?, ?)', [hash('sha256', $token), $name, today()]);
+    run_('DELETE FROM visits WHERE seen < ?', [today() - 365]);
+    run_('UPDATE people SET seen = ? WHERE name = ?', [time(), $name]);
+    reply(['name' => $person['shown'], 'token' => $token]);
+}
+function logout(): void {
+    if (!($a = body(500))) return;
+    run_('DELETE FROM visits WHERE token = ?', [hash('sha256', text($a, 'token', 100))]);
+    reply(['ok' => true]);
+}
+
+/** Every device hands in its changes and gets those of the others. The newer change wins. */
+function sync(): void {
+    if (!($a = body(1500000))) return;
+    $token = hash('sha256', text($a, 'token', 100));
+    $visit = run_('SELECT name, seen FROM visits WHERE token = ?', [$token])[0] ?? null;
+    if (!$visit) { refuse(401, 'signed out'); return; }
+    $name = $visit['name'];
+    if ($visit['seen'] < today()) {
+        run_('UPDATE visits SET seen = ? WHERE token = ?', [today(), $token]);
+        run_('UPDATE people SET seen = ? WHERE name = ?', [time(), $name]);
+    }
+    $since = is_int($a['since'] ?? null) ? $a['since'] : 0;
+    $given = is_array($a['records'] ?? null) ? array_slice($a['records'], 0, 500) : [];
+    $db = db();
+    try {
+        $db->exec('BEGIN IMMEDIATE');
+        [$rev, $held] = $db->query('SELECT coalesce(max(rev), 0), count(*) FROM records WHERE name = ' . $db->quote($name))->fetch(PDO::FETCH_NUM);
+        // Its own changes do not need to come back.
+        $mine = [];
+        $put = $db->prepare('INSERT INTO records (name, key, value, changed, rev) VALUES (?, ?, ?, ?, ?) ON CONFLICT (name, key) DO UPDATE SET value = excluded.value, changed = excluded.changed, rev = excluded.rev WHERE excluded.changed > changed');
+        foreach ($given as $r) {
+            $key = is_array($r) ? text($r, 'key', 600) : '';
+            $value = is_array($r) ? text($r, 'value', 6000) : '';
+            // A clock that is wrong by years must not win forever.
+            $changed = min(is_int($r['changed'] ?? null) ? $r['changed'] : 0, (time() + 86400) * 1000);
+            if ($key === '' || $changed <= 0 || ($held >= MOST_RECORDS && !str_starts_with($key, 'time:'))) continue;
+            $put->execute([$name, $key, $value, $changed, $rev + 1]);
+            if ($put->rowCount()) { $rev++; $held++; $mine[$rev] = true; }
+        }
+        $news = $db->prepare('SELECT key, value, changed, rev FROM records WHERE name = ? AND rev > ? ORDER BY rev LIMIT 501');
+        $news->execute([$name, $since]);
+        $news = $news->fetchAll(PDO::FETCH_ASSOC);
+        $db->exec('COMMIT');
+    } catch (Throwable $e) {
+        error_log('NOTPlayer memory: ' . $e->getMessage());
+        try { $db->exec('ROLLBACK'); } catch (Throwable) {}
+        refuse(503, 'try again');
+        return;
+    }
+    $more = count($news) > 500;
+    $news = array_slice($news, 0, 500);
+    $until = $news ? (int)end($news)['rev'] : max($since, (int)$rev);
+    $records = [];
+    foreach ($news as $n) if (!isset($mine[$n['rev']])) $records[] = ['key' => $n['key'], 'value' => $n['value'], 'changed' => (int)$n['changed']];
+    reply(['records' => $records, 'rev' => $until, 'more' => $more]);
+}
+
+/** Only for the admin page. */
+function people(): void {
+    if (!($a = body(2000))) return;
+    if (!owner(text($a, 'admin', 100))) { refuse(403, 'register'); return; }
+    $shown = trim(text($a, 'name', 200));
+    $name = name_($shown);
+    $password = text($a, 'password', 200);
+    $action = $a['action'] ?? 'list';
+    if ($action !== 'list' && $name === '') { refuse(422, 'name'); return; }
+    if (($action === 'add' || $action === 'password') && mb_strlen($password, 'UTF-8') < 6) { refuse(422, 'password'); return; }
+    if ($action === 'add') {
+        if (run_('SELECT 1 FROM people WHERE name = ?', [$name])) { refuse(409, 'exists'); return; }
+        run_('INSERT INTO people (name, shown, password, made, seen) VALUES (?, ?, ?, ?, 0)', [$name, $shown, password_hash($password, PASSWORD_BCRYPT), time()]);
+    } elseif ($action === 'password') {
+        run_('UPDATE people SET password = ? WHERE name = ?', [password_hash($password, PASSWORD_BCRYPT), $name]);
+        run_('DELETE FROM visits WHERE name = ?', [$name]);
+    } elseif ($action === 'remove') {
+        foreach (['people', 'visits', 'records'] as $t) run_("DELETE FROM $t WHERE name = ?", [$name]);
+    }
+    $all = run_('SELECT p.shown AS name, p.made, p.seen, count(r.key) AS films FROM people p LEFT JOIN records r ON r.name = p.name AND r.value != \'\' AND r.key NOT LIKE \'time:%\' GROUP BY p.name ORDER BY p.made DESC');
+    reply(['people' => array_map(fn($p) => ['name' => $p['name'], 'made' => (int)$p['made'], 'seen' => (int)$p['seen'], 'films' => (int)$p['films']], $all)]);
+}
+
+/** The admin page's key counts if its fingerprint is in the project on GitHub. Looked up again every day. */
+function owner(string $key): bool {
+    if (!preg_match('/^[0-9a-f]{64}$/D', $key)) return false;
+    $print = hash('sha256', $key);
+    if ((run_('SELECT seen FROM admins WHERE key = ?', [$print])[0]['seen'] ?? 0) > time() - 86400) return true;
+    // Strangers must not be able to make this server ask GitHub all the time.
+    if (run_('SELECT 1 FROM admins WHERE key = ? AND seen > ?', ['asked', time() - 4])) { usleep(1500000); return false; }
+    run_('INSERT OR REPLACE INTO admins (key, seen) VALUES (?, ?)', ['asked', time()]);
+    $base = getenv('NP_GITHUB');
+    foreach ($base ? [$base] : ['https://api.github.com/repos/' . PROJECT . '/contents/data/admins.json?ref=main', 'https://raw.githubusercontent.com/' . PROJECT . '/main/data/admins.json'] as $at) {
+        $c = curl_init($at);
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_HTTPHEADER => ['Accept: application/vnd.github.raw+json', 'User-Agent: NOTPlayer']]);
+        $list = json_decode((string)curl_exec($c), true)['keys'] ?? null;
+        if (curl_getinfo($c, CURLINFO_RESPONSE_CODE) !== 200 || !is_array($list)) continue;
+        run_("DELETE FROM admins WHERE key != 'asked'");
+        foreach ($list as $k) if (is_string($k)) run_('INSERT OR REPLACE INTO admins (key, seen) VALUES (?, ?)', [$k, time()]);
+        if (in_array($print, $list, true)) return true;
+    }
+    return false;
+}
+
 // ------------------------------------------------------------------- setup page
 function page(string $method): void {
     $ready = key_() !== '';
     if (!str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'text/html')) {
         header('Content-Type: application/json');
-        echo json_encode(['app' => 'NOTPlayer', 'key' => $ready, 'memory' => db() !== null]);
+        echo json_encode(['app' => 'NOTPlayer', 'key' => $ready, 'memory' => db() !== null, 'accounts' => db() !== null]);
         return;
     }
     $problem = '';

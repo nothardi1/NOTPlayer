@@ -1,10 +1,22 @@
 export interface Cue { start: number; end: number; text: string }
 export interface Site { title: string; url: string }
 /** With a description or shortcuts, a site gets a wide card on the home screen. */
-export interface ListedSite extends Site { about?: string; parts?: Site[] }
+export interface ListedSite extends Site { about?: string; parts?: Site[]; search?: string }
 export interface Section { title: string; sites: ListedSite[] }
 export interface Track { id: string; label: string; lang: string; count: number }
-export interface PageStatus { video: { time: number; duration: number; paused: boolean } | null; tracks: Track[] }
+export interface PageStatus {
+  video: { time: number; duration: number; paused: boolean } | null;
+  tracks: Track[];
+  /** Milliseconds that videos really played on this page, and a name that is new for each page. */
+  played: number; page: string; url: string; title: string;
+}
+/** A film, or one episode of a series. All episodes share the key. */
+export interface Title { key: string; name: string; url: string; image: string; site: string; series: boolean; season: number | null; episode: number | null }
+/** A title in someone's lists. The last three are times, 0 where it is not in that list. */
+export interface Entry extends Omit<Title, 'season' | 'episode'> { season?: number; episode?: number; position: number; duration: number; played: number; watched: number; later: number }
+export type ListName = 'watched' | 'later' | 'played';
+export interface Library { entries: Entry[]; milliseconds: number; account: string | null }
+export interface SearchAnswer { page: string; found: Title[] }
 export interface ShieldStatus { enabled: boolean; blocked: number; rulesReady: boolean; updated: number | null }
 export interface Found { fileId: number; title: string; release: string; language: string; downloads: number }
 export interface Bounds { x: number; y: number; width: number; height: number }

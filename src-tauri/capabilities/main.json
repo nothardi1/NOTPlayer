@@ -34,6 +34,18 @@
     "allow-key-page",
     "allow-sites-list",
     "allow-translate-focus",
-    "allow-browser-patch"
+    "allow-browser-patch",
+    "allow-library-get",
+    "allow-library-play",
+    "allow-library-mark",
+    "allow-library-link",
+    "allow-library-save",
+    "allow-browser-about",
+    "allow-browser-resume",
+    "allow-picture",
+    "allow-search-site",
+    "allow-account-in",
+    "allow-account-out",
+    "allow-account-sync"
   ]
 }

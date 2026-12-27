@@ -11,6 +11,18 @@ export function clock(ms: number): string {
   return num((h ? h + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60));
 }
 
+/** Watching time in words, such as "12 hours and 5 minutes". */
+export function span(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  if (!minutes) return 'کەمتر لە خولەکێک';
+  return [h && `${num(h)} کاتژمێر`, m && `${num(m)} خولەک`].filter(Boolean).join(' و ');
+}
+
+export function episodeText(t: { season?: number | null; episode?: number | null }): string {
+  return [t.season && `وەرزی ${num(t.season)}`, t.episode && `ئەڵقەی ${num(t.episode)}`].filter(Boolean).join('، ');
+}
+
 const ERRORS: Record<string, string> = {
   network: 'پەیوەندی ئینتەرنێت نییە، یان سێرڤەرەکە وەڵام ناداتەوە. هێڵەکەت بپشکنە و دووبارە هەوڵ بدەوە.',
   badKey: 'کلیلەکە قبوڵ نەکرا. کلیلێکی دروست دابنێ.',
@@ -25,6 +37,10 @@ const ERRORS: Record<string, string> = {
   translate: 'وەڵامی مۆدێلەکە بەکار نەهات. دووبارە هەوڵ بدەوە، یان مۆدێلێکی تر هەڵبژێرە.',
   list: 'لیستی ماڵپەڕەکان نەخوێندرایەوە.',
   damaged: 'فایلی نوێکردنەوەکە بە تەواوی دانەبەزی. دووبارە هەوڵ بدەوە.',
+  badLogin: 'ناو یان وشەی نهێنی هەڵەیە.',
+  tooMany: 'زۆر جار هەوڵ درا. 15 خولەک چاوەڕێ بکە و دووبارە هەوڵ بدەوە.',
+  signedOut: 'لە هەژمارەکەت دەرچوویت. دووبارە بچۆ ژوورەوە. لیستەکەت لەسەر ئەم ئامێرە ماوە.',
+  noAccounts: 'هێشتا هەژمار لەم ئەپەدا ئامادە نییە. دواتر هەوڵ بدەوە.',
   offline: 'مۆدێلی ئۆفلاین کار ناکات. لە ڕێکخستنەکان دایبگرە.',
 };
 export const waitText = (code: string, seconds: number) =>

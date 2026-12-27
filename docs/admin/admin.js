@@ -4,6 +4,8 @@
 
 const REPO = 'nothardi1/NOTPlayer';
 const FILE = 'data/sites.json';
+/** Fingerprints of the keys that may make accounts on the server. */
+const ADMINS = 'data/admins.json';
 const API = `https://api.github.com/repos/${REPO}/`;
 const NEW_KEY = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
   name: 'NOTPlayer admin', description: 'Edits the list of sites in NOTPlayer', target_name: 'nothardi1', expires_in: '90', contents: 'write',
@@ -119,6 +121,7 @@ async function signOut() {
   if (dirty() && !(await ask('گۆڕانکارییە پاشەکەوت نەکراوەکان لەدەست دەچن.', 'چوونە دەرەوە', 'مانەوە'))) return;
   store.clear();
   key = '';
+  everyone = null;
   list = { sections: [] };
   online = { text: toText(list), sha: '' };
   enter();
@@ -211,7 +214,7 @@ function editor() {
     h('button', { type: 'button', className: 'btn main', id: 'save', onclick: save }, 'پاشەکەوتکردن'),
     h('button', { type: 'button', className: 'btn', id: 'undo', onclick: () => { list = JSON.parse(online.text); added = new Set(); editor(); } }, 'هەڵوەشاندنەوە'),
     button('چوونە دەرەوە', signOut));
-  root.replaceChildren(top, h('main', {}, quick(), translator(), list.sections.map(section),
+  root.replaceChildren(top, h('main', {}, quick(), translator(), accounts(), list.sections.map(section),
     h('div', {}, button('+ بەشێکی نوێ', () => rename({ title: '', sites: [] }, true)))));
   status();
 }
@@ -267,6 +270,113 @@ function translator() {
       say(`کار دەکات: «${answer.text}». ئێستا «پاشەکەوتکردن» دابگرە.`);
     } }, url.row, go), problem,
     h('p', { className: 'hint' }, 'هۆستت نییە؟ دەتوانیت سێرڤەرەکە بەخۆڕایی ', h('a', { href: NEW_SERVER, target: '_blank', rel: 'noopener noreferrer' }, 'لە Cloudflare'), ' دروست بکەیت.'));
+}
+
+// -------------------------------------------------------------------- accounts
+let everyone = null;
+const hex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha256 = async (text) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** The server must never see the GitHub key itself, only something made from it that cannot be turned back. */
+const pass = () => sha256('NOTPlayer accounts\n' + key);
+
+async function people(action = 'list', name = '', password = '') {
+  let res, body;
+  try {
+    res = await fetch(JSON.parse(online.text).translator + '/people', { method: 'POST', cache: 'no-store', referrerPolicy: 'no-referrer', body: JSON.stringify({ admin: await pass(), action, name, password }) });
+    body = await res.json();
+  } catch { throw new Trouble(404, 'سێرڤەرەکە هێشتا هەژماری تێدا نییە. فایلی translate.php نوێ بکەرەوە: لە خوارەوە دایبەزێنە و لە Hostinger لە جێی کۆنەکە دایبنێ.'); }
+  if (res.ok) { everyone = body.people; return; }
+  const why = { 409: 'ئەم ناوە پێشتر هەیە. ناوێکی تر هەڵبژێرە.', 422: body.error?.message === 'password' ? 'وشەی نهێنی دەبێت لانیکەم 6 پیت بێت.' : 'لە ناوەکەدا تەنها پیت، ژمارە، بۆشایی، خاڵ و هێڵ بەکار بهێنە.' };
+  throw new Trouble(res.status, why[res.status] ?? `سێرڤەرەکە وەڵامێکی نەگونجاوی دایەوە (${res.status}).`);
+}
+/** Puts this key's fingerprint into the project. That proves to the server that the owner is asking. */
+async function register() {
+  const mine = await sha256(await pass());
+  let old = null;
+  try { old = await github(`contents/${ADMINS}?ref=main`); } catch (e) { if (e.status !== 404) throw e; }
+  const keys = old ? JSON.parse(decode(old.content)).keys ?? [] : [];
+  if (!keys.includes(mine)) {
+    await github('contents/' + ADMINS, { method: 'PUT', body: JSON.stringify({
+      message: 'Admin page: let this key make accounts', content: encode(JSON.stringify({ keys: [mine, ...keys].slice(0, 3) }, null, 2) + '\n'), sha: old?.sha, branch: 'main' }) });
+  }
+}
+
+function accounts() {
+  if (!JSON.parse(online.text).translator) return null;
+  const rows = h('div', { className: 'people' });
+  const problem = h('p', { className: 'problem', role: 'alert' });
+  const state = h('p', { className: 'hint', role: 'status' });
+  const box = h('section', { className: 'quick', id: 'accounts' }, h('h2', {}, 'هەژماری بەکارهێنەران'),
+    h('p', { className: 'hint' }, 'ناو و وشەی نهێنی بۆ هەر کەسێک دروست بکە. کە لە ئەپەکە پێی چووە ژوورەوە، لیستی «سەیرکراو» و «دواتر»ـی لە هەموو ئامێرەکانی دەبێت.'));
+  const run = async (...what) => {
+    problem.textContent = '';
+    try { await people(...what); show(); return true; } catch (e) { problem.textContent = e.message; return false; }
+  };
+  const day = (t) => (t ? new Date(t * 1000).toLocaleDateString('en-GB') : 'هێشتا نا');
+  const show = () => {
+    state.textContent = everyone.length ? '' : 'هێشتا هیچ هەژمارێک نییە.';
+    rows.replaceChildren(...everyone.map((p) => h('button', { type: 'button', className: 'person', onclick: () => person(p, run) },
+      h('b', { dir: 'auto' }, p.name), h('small', {}, `${p.films} فیلم و زنجیرە`), h('small', {}, 'دوا چوونەژوورەوە: ', h('bdi', {}, day(p.seen))))));
+  };
+  const name = field('ناو', { maxLength: 32, dir: 'auto', autocapitalize: 'none', spellcheck: false, required: true });
+  const password = field('وشەی نهێنی', { value: invent(), maxLength: 60, dir: 'ltr', spellcheck: false, required: true });
+  const go = h('button', { className: 'btn main' }, 'دروستکردنی هەژمار');
+  const form = h('form', { className: 'row three', hidden: true, async onsubmit(e) {
+    e.preventDefault();
+    go.disabled = true;
+    const [n, p] = [name.input.value.trim(), password.input.value];
+    if (await run('add', n, p)) { name.input.value = ''; password.input.value = invent(); hand(n, p); }
+    go.disabled = false;
+  } }, name.row, password.row, go);
+  const begin = async () => {
+    state.textContent = 'چاوەڕێ بکە…';
+    for (let i = 0; ; i++) {
+      try { await people(); break; } catch (e) {
+        if (e.status !== 403 || i > 40) { state.textContent = ''; problem.textContent = e.message; box.append(h('div', {}, h('a', { className: 'btn', href: 'translate.php', download: 'translate.php' }, 'دابەزاندنی فایل'))); return; }
+        if (!box.isConnected) return;
+        try { if (i === 0) await register(); } catch (f) { state.textContent = ''; problem.textContent = f.message; return; }
+        if (i === 1) state.textContent = 'یەکەم جارە بەم کلیلە. ڕەنگە چەند خولەکێک بخایەنێت. پەڕەکە دامەخە…';
+        await pause(i < 2 ? 5000 : 10000);
+      }
+    }
+    form.hidden = false;
+    show();
+  };
+  box.append(form, problem, state, rows);
+  if (everyone) { form.hidden = false; show(); } else begin();
+  return box;
+}
+/** Easy to read out and to type on a phone. Without letters that look alike. */
+function invent() {
+  const from = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const at = [...crypto.getRandomValues(new Uint32Array(9))].map((n) => from[n % from.length]).join('');
+  return `${at.slice(0, 3)}-${at.slice(3, 6)}-${at.slice(6)}`;
+}
+/** The password is shown this once; the server only keeps something made from it. */
+function hand(name, password) {
+  const text = `NOTPlayer\nناو: ${name}\nوشەی نهێنی: ${password}`;
+  const copy = button('کۆپیکردن', async () => { try { await navigator.clipboard.writeText(text); copy.textContent = 'کۆپی کرا'; } catch { getSelection().selectAllChildren(card); } }, 'btn main');
+  const card = h('p', { className: 'server' }, h('bdi', {}, name), h('br'), h('bdi', {}, password));
+  const d = h('dialog', { onclose: () => d.remove() }, h('form', { method: 'dialog' }, h('h2', {}, 'هەژمارەکە ئامادەیە'),
+    h('p', { className: 'hint' }, 'ئەمە بنێرە بۆ کەسەکە. وشەی نهێنی دووبارە پیشان نادرێتەوە.'), card, h('div', { className: 'line' }, copy, h('button', { className: 'btn' }, 'تەواو'))));
+  document.body.append(d);
+  d.showModal();
+}
+function person(p, run) {
+  const password = field('وشەی نهێنیی نوێ', { value: invent(), maxLength: 60, dir: 'ltr', spellcheck: false });
+  const d = h('dialog', { onclose: () => d.remove() }, h('form', { async onsubmit(e) {
+    e.preventDefault();
+    const word = password.input.value;
+    if (word.length < 6) { password.input.focus(); return; }
+    d.close();
+    if (await run('password', p.name, word)) hand(p.name, word);
+  } }, h('h2', { dir: 'auto' }, p.name), password.row, h('p', { className: 'hint' }, 'لە هەموو ئامێرەکانی دەچێتە دەرەوە و دەبێت بە وشە نوێیەکە بچێتەوە ژوورەوە.'),
+    h('div', { className: 'line' }, h('button', { className: 'btn main' }, 'گۆڕین'), button('پاشگەزبوونەوە', () => d.close()), h('span', { className: 'grow' }),
+      button('سڕینەوەی هەژمار', async () => { d.close(); if (await ask(`هەژماری «${p.name}» و لیستەکەی لەسەر سێرڤەر دەسڕێنەوە.`, 'سڕینەوە', 'هێشتنەوە')) run('remove', p.name); }, 'btn bad'))));
+  document.body.append(d);
+  d.showModal();
 }
 
 const SAMPLE = 'Where have you been?';
@@ -379,6 +489,7 @@ function edit(s, x) {
   const title = field('ناو', { value: x.title, maxLength: LIMIT.title, dir: 'auto', required: true });
   const url = field('ناونیشان', { value: x.url, dir: 'ltr', inputMode: 'url', autocapitalize: 'none', spellcheck: false, required: true });
   const about = field('وەسفێکی کورت (ئارەزوومەندانە)', { value: x.about ?? '', maxLength: LIMIT.about, dir: 'auto' });
+  const search = field('ناونیشانی گەڕان، ئەگەر گەڕانی خۆکار کار نەکات. {} لە جێی وشەکان دابنێ', { value: x.search ?? '', dir: 'ltr', placeholder: 'example.com/?s={}', autocapitalize: 'none', spellcheck: false });
   const where = sectionPicker(list.sections.indexOf(s));
   const parts = h('div', { className: 'section' });
   const more = button('+ بەستەرێکی خێرا', () => { part({ title: '', url: '' }); parts.lastChild.querySelector('input').focus(); }, 'btn small');
@@ -397,12 +508,14 @@ function edit(s, x) {
   const order = () => { const i = s.sites.indexOf(x); earlier.disabled = i === 0; later.disabled = i === s.sites.length - 1; };
   order();
   const remove = button('سڕینەوە', () => { s.sites.splice(s.sites.indexOf(x), 1); d.close(); editor(); say(`«${x.title}» لابرا. تا پاشەکەوتی نەکەیت، ئەپەکە ناگۆڕێت.`); }, 'btn small bad');
-  const d = dialog('دەستکاریی ماڵپەڕ', [title.row, url.row, where.row, about.row,
+  const d = dialog('دەستکاریی ماڵپەڕ', [title.row, url.row, where.row, about.row, search.row,
     h('fieldset', {}, h('legend', {}, 'بەستەری خێرا بۆ بەشەکانی ماڵپەڕەکە (ئارەزوومەندانە)'), parts, h('div', {}, more)),
     h('div', { className: 'line' }, h('span', { className: 'hint' }, 'شوێن'), earlier, later, h('span', { className: 'grow' }), remove)], () => {
     const u = address(url.input.value);
     if (!title.input.value.trim()) return 'ناوێک بنووسە.';
     if (!u) return 'ناونیشانەکە دروست نییە. وەک example.com بینووسە.';
+    const find = search.input.value.trim();
+    if (find && (!find.includes('{}') || !address(find))) return 'ناونیشانی گەڕان دەبێت {} ـی تێدا بێت، وەک example.com/?s={}';
     const links = [];
     for (const row of parts.children) {
       const [n, a] = [...row.querySelectorAll('input')].map((i) => i.value.trim());
@@ -414,8 +527,11 @@ function edit(s, x) {
     x.title = title.input.value.trim();
     x.url = u;
     delete x.about;
+    delete x.search;
     delete x.parts;
     if (about.input.value.trim()) x.about = about.input.value.trim();
+    // The app looks for {} as it is, so it must not be coded.
+    if (find) x.search = (/^https?:/i.test(find) ? '' : 'https://') + find;
     if (links.length) x.parts = links;
     const to = list.sections[Number(where.input.value)];
     if (to !== s) { s.sites.splice(s.sites.indexOf(x), 1); to.sites.push(x); }

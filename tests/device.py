@@ -17,8 +17,7 @@ DEBUG = 'http://127.0.0.1:9222'
 ADS = 'http://np.test:8932' if system == 'windows' else 'http://10.0.2.2:8932'
 
 # ----------------------------------------------------------------- test servers
-class Quiet(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a): pass
+from files import Quiet
 class Model(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
@@ -147,7 +146,7 @@ def tests():
         subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); home = wait(lambda: app.js("!!document.querySelector('.home')"), 10); time.sleep(1.5)
         check('the back button leads home', home and front(), (home, front()))
         bar = app.js("[document.querySelector('nav').getBoundingClientRect().bottom, innerHeight, getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom')]"); check("the menu stays above the phone's buttons", bar[1] - bar[0] >= 20, bar); picture('home-again')
-        app.js("document.querySelector('nav button:nth-child(4)').click()"); time.sleep(0.6); subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(1.5)
+        app.js("document.querySelector('nav button:nth-child(5)').click()"); time.sleep(0.6); subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(1.5)
         check('and home from the settings', app.js("!!document.querySelector('.home')"))
         subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(3)
         was = pid(); check('back at home leaves the app without closing it', was and not front(), (was, front()))
@@ -156,6 +155,22 @@ def tests():
     else: app.js("document.querySelector('.browser header .icon-btn').click()"); time.sleep(1)
     check('leaving stops the page', not any('8931' in t['url'] or '8932' in t['url'] for t in targets()), [t['url'] for t in targets()])
     go(ADS + '/ads.html'); check('and it can be opened again', wait(lambda: page('ads.html').js('document.title') == 'ads', 10))
+    # Lists: a film that plays is remembered with name, episode, picture and place, and can be found by searching.
+    s = call('settings_get')['ok']; call('settings_set', json.dumps({'settings': s | {'bookmarks': [{'title': 'Site', 'url': 'http://localhost:8931/'}]}})); app.js('location.reload()'); time.sleep(3); wait(lambda: app.js("!!document.querySelector('.home')")); js = lambda c: app.js(c)
+    go('http://localhost:8931/night-train-s1e2.html'); began = time.time()
+    check('a film page gets its two buttons', wait(lambda: js("[...document.querySelectorAll('.mark')].filter(b=>b.offsetParent).length") == 2, 25))
+    js("void [...document.querySelectorAll('.mark')].filter(b=>b.offsetParent)[1].click()"); lib = lambda: call('library_get')['ok']
+    kept = wait(lambda: any(e['played'] for e in lib()['entries']), 45); time.sleep(4); js("void document.querySelector('.browser header .icon-btn').click()"); time.sleep(1.5); l = lib(); e = l['entries'][0] if l['entries'] else {}
+    check('the episode is remembered', kept and (e['name'], e.get('season'), e.get('episode'), e['series']) == ('Night Train', 1, 2, True) and e['later'] and e['image'].endswith('/poster.png'), l)
+    gone = (time.time() - began) * 1000; check('and how long it was watched', 15000 <= l['milliseconds'] <= gone, (l['milliseconds'], gone)); print('     watched:', l['milliseconds'], 'ms of', round(gone), 'at', e.get('position'))
+    check('it is on top of the home screen, with its picture', wait(lambda: 'Night Train' in (js("document.querySelector('.last')?.innerText") or '') and js("!!document.querySelector('.last .poster img')"), 15), js("document.querySelector('.last')?.innerText")); picture('last')
+    # Only the test site may really be searched from here, not everyone's websites.
+    js("""void (()=>{const real=window.fetch;window.asked=0;window.fetch=(u,o)=>String(u).includes('search_site')&&!String(o?.body).includes('localhost:8931')?(window.asked++,Promise.resolve(new Response('{"page":"","found":[]}',{headers:{'Tauri-Response':'ok','content-type':'application/json'}}))):real(u,o)})()""")
+    go('night train'); found = wait(lambda: js("[...document.querySelectorAll('.search section')].find(s=>s.querySelector('h2').textContent==='Site')?.querySelectorAll('.film').length"), 40); check('one search looks into the sites of the list', found == 1, (found, js("document.querySelector('.search')?.innerText")))
+    wait(lambda: js("!document.querySelector('.search progress')"), 60); check('and into all of them', js('window.asked') > 3, js('window.asked')); print('     search:', js("document.querySelector('.search .state')?.innerText"), '| with results:', js("[...document.querySelectorAll('.search .head h2')].map(h=>h.textContent).join(', ')")); picture('search')
+    js("void document.querySelector('.search header .icon-btn').click()"); time.sleep(0.7); js("void document.querySelector('.last').click()"); at = e.get('position', 0)
+    on = wait(lambda: (v := (call('browser_status').get('ok') or {}).get('video')) and v['time'] >= at - 1000 and v, 25); check('and it goes on where it stopped', on and at > 9000, (at, call('browser_status')))
+    js("void document.querySelector('.browser header .icon-btn').click()"); time.sleep(1); js("void document.querySelector('nav button:nth-child(2)').click()"); time.sleep(1.5); check('and it waits in the list', 'Night Train' in js("document.querySelector('.films').innerText")); picture('list')
     if info['ok']['offline']: check('offline translation is in this build', call('offline_status')['ok']['available'])
 def real_sites():
     """Opens real pages and reports pictures and icon fonts that did not load."""

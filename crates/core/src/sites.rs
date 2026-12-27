@@ -28,6 +28,9 @@ pub struct Site {
     pub url: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub about: String,
+    /// The address of its search page with `{}` for the words, where the app cannot find that by itself.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub search: String,
     /// Shortcuts to parts of the site.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<Part>,
@@ -78,6 +81,7 @@ fn site(v: &serde_json::Value) -> Option<Site> {
         title: text(&v["title"], 60)?,
         url: address(&v["url"])?,
         about: text(&v["about"], 160).unwrap_or_default(),
+        search: text(&v["search"], 400).filter(|s| s.contains("{}") && address(&v["search"]).is_some()).unwrap_or_default(),
         parts: parts
             .iter()
             .take(12)
@@ -114,7 +118,7 @@ mod tests {
         let list = read(
             r#"{"sections":[
                 {"title":" A ","sites":[
-                    {"title":"ok","url":"https://a.example/x","parts":[{"title":"p","url":"javascript:alert(1)"},{"title":"q","url":"https://a.example/q"}]},
+                    {"title":"ok","url":"https://a.example/x","search":"https://a.example/?q={}","parts":[{"title":"p","url":"javascript:alert(1)"},{"title":"q","url":"https://a.example/q"}]},
                     {"title":"file","url":"file:///etc/passwd"}, {"title":"","url":"https://b.example"}, {"url":3}, 7]},
                 {"title":"empty","sites":[]}, {"sites":[{"title":"x","url":"https://c.example"}]}]}"#
                 .as_bytes(),
@@ -124,6 +128,7 @@ mod tests {
         assert_eq!(list.sections[0].title, "A");
         assert_eq!(list.sections[0].sites.len(), 1);
         assert_eq!(list.sections[0].sites[0].parts, [Part { title: "q".into(), url: "https://a.example/q".into() }]);
+        assert_eq!(list.sections[0].sites[0].search, "https://a.example/?q={}");
         assert_eq!(list.translator, None);
         let with = |a: &str| read(format!(r#"{{"sections":[],"translator":"{a}"}}"#).as_bytes()).unwrap().translator;
         assert_eq!(with("https://t.example.workers.dev/").as_deref(), Some("https://t.example.workers.dev"));

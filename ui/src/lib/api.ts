@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { AppInfo, Bounds, BrowserEvent, Cue, Failure, Found, PageStatus, Release, Section, Settings, ShieldStatus, ShowOptions, TranslateEvent } from './types';
+import type { AppInfo, Bounds, BrowserEvent, Cue, Failure, Found, Library, ListName, PageStatus, Release, SearchAnswer, Section, Settings, ShieldStatus, ShowOptions, Title, TranslateEvent } from './types';
 import { demo } from './demo';
 
 /** In an ordinary browser (`npm run dev`) the interface runs on sample answers. */
@@ -28,6 +28,20 @@ export const api = {
   show: (cues: Cue[] | null, opts: ShowOptions | null, font?: string) => call<void>('browser_show', { cues, opts, font }),
 
   patch: (lines: [number, string][]) => call<void>('browser_patch', { lines }),
+
+  about: () => call<Title | null>('browser_about'),
+  resume: (position: number, duration: number) => call<void>('browser_resume', { position, duration }),
+
+  library: () => call<Library>('library_get'),
+  play: (title: Title | null, position: number, duration: number, added: number) => call<Library>('library_play', { title, position, duration, added }),
+  mark: (title: Title, list: ListName, on: boolean) => call<Library>('library_mark', { title, list, on }),
+  link: (url: string) => call<Title | null>('library_link', { url }),
+  keep: () => call<void>('library_save'),
+  picture: (url: string, page: string) => call<string | null>('picture', { url, page }),
+  searchSite: (url: string, hint: string, words: string) => call<SearchAnswer>('search_site', { url, hint, words }),
+  signIn: (name: string, password: string) => call<Library>('account_in', { name, password }),
+  signOut: () => call<Library>('account_out'),
+  sync: () => call<Library>('account_sync'),
 
   parse: (bytes: Uint8Array): Promise<Cue[]> => (isTauri() ? invoke('subs_parse', bytes) : (demo('subs_parse', { bytes }) as Promise<Cue[]>)),
   save: (cues: Cue[], name: string) => call<string>('subs_save', { cues, name }),

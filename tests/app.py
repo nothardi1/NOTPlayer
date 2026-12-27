@@ -5,8 +5,7 @@ commands, permissions, the page view, finding subtitles and translating them.
 """
 import functools, http.server, json, os, pathlib, subprocess, sys, threading, time, urllib.request
 binary, site = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
-class Quiet(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a): pass
+from files import Quiet
 class Model(http.server.BaseHTTPRequestHandler):
     """Answers like an OpenAI-style service. Busy on the first call, to exercise the retry."""
     calls = 0
@@ -60,6 +59,36 @@ try:
     saved = run("[...document.querySelectorAll('aside .btn')].at(-1).click();await new Promise(r=>setTimeout(r,800));return document.querySelector('.toast')?.innerText").get('ok')
     files = list(home.rglob('*.ckb.srt')); check('the file is saved', bool(files), saved)
     if files: check('with Kurdish letters unified', 'کوردی' in files[0].read_text('utf-8-sig') and 'ك' not in files[0].read_text('utf-8-sig'))
+    run("document.querySelector('.browser header .icon-btn').click();return 1"); time.sleep(1)
+    def wait(what, seconds=30):
+        end = time.time() + seconds
+        while time.time() < end:
+            try: last = what()
+            except Exception: last = None
+            if last: return last
+            time.sleep(0.5)
+        return False
+    shot = lambda n: subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'x11grab', '-video_size', '1280x800', '-i', os.environ['DISPLAY'], '-frames:v', '1', f'/tmp/app-{n}.png'])
+    # Lists: a film that plays is remembered with name, episode, picture and place, and can be found by searching.
+    s = call('settings_get')['ok']; call('settings_set', json.dumps({'settings': s | {'bookmarks': [{'title': 'Site', 'url': 'http://localhost:8931/'}]}})); wd('POST', f'/session/{sid}/refresh', {}); time.sleep(1.5); js = lambda c: run('return ' + c).get('ok')
+    go('http://localhost:8931/night-train-s1e2.html'); began = time.time()
+    check('a film page gets its two buttons', wait(lambda: js("[...document.querySelectorAll('.mark')].filter(b=>b.offsetParent).length") == 2, 25))
+    js("void [...document.querySelectorAll('.mark')].filter(b=>b.offsetParent)[1].click()"); lib = lambda: call('library_get')['ok']
+    plays = wait(lambda: (call('browser_status').get('ok') or {}).get('video'), 15)
+    if plays:
+        kept = wait(lambda: any(e['played'] for e in lib()['entries']), 45); time.sleep(4); js("void document.querySelector('.browser header .icon-btn').click()"); time.sleep(1.5); l = lib(); e = l['entries'][0] if l['entries'] else {}
+        check('the episode is remembered', kept and (e['name'], e.get('season'), e.get('episode'), e['series']) == ('Night Train', 1, 2, True) and e['later'] and e['image'].endswith('/poster.png'), l)
+        gone = (time.time() - began) * 1000; check('and how long it was watched', 15000 <= l['milliseconds'] <= gone, (l['milliseconds'], gone)); print('     watched:', l['milliseconds'], 'ms of', round(gone), 'at', e.get('position'))
+        check('it is on top of the home screen, with its picture', wait(lambda: 'Night Train' in (js("document.querySelector('.last')?.innerText") or '') and js("!!document.querySelector('.last .poster img')"), 15), js("document.querySelector('.last')?.innerText")); shot('last')
+    else: print('     this machine cannot play the test video; tests/device.py checks the rest'); js("void document.querySelector('.browser header .icon-btn').click()"); time.sleep(1.5)
+    # Only the test site may really be searched from here, not everyone's websites.
+    js("""void (()=>{const real=window.fetch;window.asked=0;window.fetch=(u,o)=>String(u).includes('search_site')&&!String(o?.body).includes('localhost:8931')?(window.asked++,Promise.resolve(new Response('{"page":"","found":[]}',{headers:{'Tauri-Response':'ok','content-type':'application/json'}}))):real(u,o)})()""")
+    go('night train'); found = wait(lambda: js("[...document.querySelectorAll('.search section')].find(s=>s.querySelector('h2').textContent==='Site')?.querySelectorAll('.film').length"), 40); check('one search looks into the sites of the list', found == 1, (found, js("document.querySelector('.search')?.innerText")))
+    wait(lambda: js("!document.querySelector('.search progress')"), 60); check('and into all of them', js('window.asked') > 3, js('window.asked')); print('     search:', js("document.querySelector('.search .state')?.innerText"), '| with results:', js("[...document.querySelectorAll('.search .head h2')].map(h=>h.textContent).join(', ')")); shot('search')
+    if plays:
+        js("void document.querySelector('.search header .icon-btn').click()"); time.sleep(0.7); js("void document.querySelector('.last').click()"); at = e.get('position', 0)
+        on = wait(lambda: (v := (call('browser_status').get('ok') or {}).get('video')) and v['time'] >= at - 1000 and v, 25); check('and it goes on where it stopped', on and at > 9000, (at, call('browser_status')))
+        js("void document.querySelector('.browser header .icon-btn').click()"); time.sleep(1)
     for _ in range(40):
         sh = call('shield_status')['ok']
         if sh['rulesReady']: break

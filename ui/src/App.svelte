@@ -3,7 +3,9 @@
   import { app, type View } from './lib/state.svelte';
   import Browser from './views/Browser.svelte';
   import Home from './views/Home.svelte';
+  import MyList from './views/MyList.svelte';
   import Player from './views/Player.svelte';
+  import Search from './views/Search.svelte';
   import Settings from './views/Settings.svelte';
   import Subs from './views/Subs.svelte';
 
@@ -11,6 +13,7 @@
 
   const places: { id: View; label: string; icon: IconName }[] = [
     { id: 'home', label: 'سەرەکی', icon: 'home' },
+    { id: 'list', label: 'لیستەکەم', icon: 'list' },
     { id: 'player', label: 'لێدەر', icon: 'player' },
     { id: 'subs', label: 'ژێرنووس', icon: 'subs' },
     { id: 'settings', label: 'ڕێکخستن', icon: 'settings' },
@@ -25,13 +28,15 @@
     {#if app.view !== 'browser'}
       <nav aria-label="بەشەکان">
         {#each places as p (p.id)}
-          <button aria-current={app.view === p.id ? 'page' : undefined} onclick={() => (app.view = p.id)}><Icon name={p.icon} size={24} /><span>{p.label}</span></button>
+          <button aria-current={app.view === p.id || (p.id === 'home' && app.view === 'search') ? 'page' : undefined} onclick={() => (app.view = p.id)}><Icon name={p.icon} size={24} /><span>{p.label}</span></button>
         {/each}
       </nav>
     {/if}
     <main>
       {#if app.view === 'home'}<Home />
       {:else if app.view === 'browser'}<Browser />
+      {:else if app.view === 'list'}<MyList />
+      {:else if app.view === 'search'}<Search />
       {:else if app.view === 'player'}<Player />
       {:else if app.view === 'subs'}<Subs />
       {:else}<Settings />{/if}
@@ -56,7 +61,8 @@
     .shell.wide { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
     main { grid-row: 1; }
     nav { grid-row: 2; flex-direction: row; gap: 0.3rem; margin: 0 0.8rem calc(var(--safe-bottom) + 0.6rem); padding: 0.4rem; border-radius: 22px; }
-    nav button { flex: 1; padding: 0.45rem 0.2rem 0.3rem; border-radius: 16px; font-size: 0.78rem; }
+    nav button { flex: 1; padding: 0.45rem 0.2rem 0.3rem; border-radius: 16px; font-size: 0.74rem; }
+    nav button span { white-space: nowrap; }
     .toast { bottom: calc(var(--safe-bottom) + 5rem); }
   }
 </style>

@@ -22,6 +22,13 @@
   import Volume from '@lucide/svelte/icons/volume-2';
   import Mute from '@lucide/svelte/icons/volume-x';
   import X from '@lucide/svelte/icons/x';
+  import Bookmark from '@lucide/svelte/icons/bookmark';
+  import Check from '@lucide/svelte/icons/circle-check';
+  import Clock from '@lucide/svelte/icons/clock';
+  import Film from '@lucide/svelte/icons/clapperboard';
+  import Library from '@lucide/svelte/icons/library-big';
+  import Link from '@lucide/svelte/icons/link';
+  import User from '@lucide/svelte/icons/circle-user-round';
   import Back10 from '@lucide/svelte/icons/rotate-ccw';
 
   const ICONS = {
@@ -30,6 +37,7 @@
     right: ArrowRight, left: ArrowLeft, reload: Refresh, close: X, star: Star, shield: Shield, shieldOff: ShieldOff,
     file: FileVideo, search: Search, save: Download, full: Maximize, volume: Volume, mute: Mute, trash: Trash, plus: Plus,
     open: ExternalLink, update: Sparkles, rewind: Back10, skip: Refresh,
+    later: Bookmark, watched: Check, clock: Clock, film: Film, list: Library, link: Link, user: User,
   };
   export type IconName = keyof typeof ICONS;
 </script>

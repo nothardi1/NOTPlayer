@@ -1,5 +1,5 @@
 /** Sample answers for working on the interface without the app around it. */
-import type { Cue, Settings } from './types';
+import type { Cue, Entry, Settings, Title } from './types';
 
 let settings: Settings = {
   theme: 'dark', search: 'google', shield: true, pausedHosts: [], engine: 'gemini', geminiKey: '', geminiModel: '',
@@ -15,12 +15,26 @@ const english = ['Where have you been?', 'I was looking for you all night.', '- 
 const kurdish = ['لە کوێ بوویت؟', 'هەموو شەو بەدوای تۆدا دەگەڕام.', '- نانت خوارد؟\n- هێشتا نا.', 'با پێش باران بڕۆین.', 'هەرگیز ناوی خۆی پێ نەوتم.'];
 const cues: Cue[] = Array.from({ length: 240 }, (_, i) => ({ start: i * 3000, end: i * 3000 + 2600, text: english[i % 5]! }));
 let job = 0;
+
+// Lists: `demo-films` fills them, as after some weeks of use.
+const names = ['شەوی درێژ', 'Night Train', 'کۆڵانی ژمارە 7', 'The Last Harvest', 'باران', 'Winter Station', 'ڕێگای دوور', 'Salt and Stone'];
+const film = (i: number, site = 'films.example'): Title => ({ key: `${site}|${i}`, name: names[i % 8]!, url: `https://${site}/f/${i}`, image: i % 5 === 4 ? '' : `https://${site}/p/${i}.jpg`, site, series: i % 2 === 1, season: i % 2 ? 2 : null, episode: i % 2 ? i + 3 : null });
+let entries = new Map<string, Entry>();
+let account: string | null = null;
+let total = 0;
+if (sessionStorage.getItem('demo-films')) {
+  total = 45_300_000;
+  for (let i = 0; i < 11; i++) entries.set(film(i).key, { ...film(i), season: film(i).season ?? undefined, episode: film(i).episode ?? undefined, position: 1_900_000 + i * 60_000, duration: 3_100_000, played: i < 6 ? 1000 - i : 0, watched: i > 2 && i < 8 ? 50 + i : 0, later: i >= 7 || i === 1 ? 80 + i : 0 });
+}
+const view = () => ({ entries: [...entries.values()], milliseconds: total, account });
+const art = (n: number, w = 300, h = 450) => `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="hsl(${n * 47 % 360} 45% 28%)"/><circle cx="${w * (0.3 + (n % 4) / 8)}" cy="${h * 0.36}" r="${h * 0.17}" fill="hsl(${(n * 47 + 40) % 360} 70% 62%)"/><path d="M0 ${h * 0.7}L${w * 0.4} ${h * 0.5}L${w} ${h * 0.78}V${h}H0z" fill="hsl(${n * 47 % 360} 50% 14%)"/></svg>`)}`;
 let opened = 0;
+let address = '';
 
 export async function demo(cmd: string, args: Record<string, unknown>): Promise<unknown> {
   await wait(30);
   switch (cmd) {
-    case 'app_info': return { version: '0.3.0', platform: 'windows', offline: true, insets: null };
+    case 'app_info': return { version: '0.4.0', platform: 'windows', offline: true, insets: null };
     case 'settings_get': return structuredClone(settings);
     case 'settings_set': settings = args.settings as Settings; sessionStorage.setItem('demo-settings', JSON.stringify(settings)); return;
     case 'shield_status': case 'shield_update': return { enabled: true, blocked: opened ? 37 : 0, rulesReady: true, updated: Date.now() / 1000 - 3600 };
@@ -30,14 +44,45 @@ export async function demo(cmd: string, args: Record<string, unknown>): Promise<
       return c ? `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="${c}"/><path d="M18 ${20 + at}h28M18 32h20M18 ${44 - at}h12" stroke="#fff" stroke-width="6"/></svg>`)}` : null;
     }
     case 'sites_list': { const list = args.fresh ? sessionStorage.getItem('demo-sites') : null; return list ? JSON.parse(list) : null; }
-    case 'update_check': return sessionStorage.getItem('demo-update') ? { version: '0.4.0', notes: 'خێراتر و جوانتر', size: 9e6 } : null;
+    case 'update_check': return sessionStorage.getItem('demo-update') ? { version: '0.5.0', notes: 'خێراتر و جوانتر', size: 9e6 } : null;
     case 'update_install': for (let i = 1; i <= 8; i++) { await wait(150); send('update', { done: i, total: 8 }); } return;
     case 'browser_open':
       opened = Date.now();
+      address = String(args.url);
       send('browser', { type: 'page', url: args.url, loading: true });
       wait(400).then(() => { send('browser', { type: 'title', title: 'نموونەی پەڕە' }); send('browser', { type: 'page', url: args.url, loading: false }); });
       return;
-    case 'browser_status': return { video: { time: 9000, duration: 720000, paused: false }, tracks: Date.now() - opened > 1500 ? [{ id: 'a', label: 'English', lang: 'en', count: 240 }] : [] };
+    case 'browser_about': return new URL(address).pathname.length < 2 ? null : { ...film(1), url: address };
+    case 'browser_resume': sessionStorage.setItem('demo-resumed', String(args.position)); return;
+    case 'library_get': return view();
+    case 'library_save': return;
+    case 'library_play': {
+      total += args.added as number;
+      const t = args.title as Title | null;
+      if (t) { const old = entries.get(t.key); entries.set(t.key, { watched: 0, later: 0, ...old, ...t, season: t.season ?? undefined, episode: t.episode ?? undefined, position: args.position as number, duration: args.duration as number, played: Date.now() }); }
+      return view();
+    }
+    case 'library_mark': {
+      const t = args.title as Title;
+      const e: Entry = entries.get(t.key) ?? { ...t, season: t.season ?? undefined, episode: t.episode ?? undefined, position: 0, duration: 0, played: 0, watched: 0, later: 0 };
+      const next = { ...e, [args.list as string]: args.on ? Date.now() : 0 };
+      if (args.list === 'watched' && args.on) next.later = 0;
+      entries = new Map(entries);
+      if (next.played || next.watched || next.later) entries.set(t.key, next); else entries.delete(t.key);
+      return view();
+    }
+    case 'library_link': await wait(300); return String(args.url).includes('/f/') ? { ...film(6, 'other.example'), url: args.url } : null;
+    case 'picture': { await wait(60); const n = Number(/(\d+)\.jpg/.exec(String(args.url))?.[1] ?? 0); return n === 3 ? art(n, 640, 360) : art(n); }
+    case 'search_site': {
+      await wait(200 + Math.random() * 900);
+      const site = new URL(String(args.url)).hostname;
+      const page = `${args.url}?s=${encodeURIComponent(String(args.words))}`;
+      return /plex|viki|filmzie|new\.example/.test(site) ? { page, found: [0, 1, 2, 3, 4, 5, 6].slice(0, 3 + (site.length % 5)).map((i) => ({ ...film(i, site), name: `${args.words} ${i || ''}`.trim() })) } : { page: /youtube/.test(site) ? '' : page, found: [] };
+    }
+    case 'account_in': await wait(300); if (args.password !== 'secret-1') throw { code: 'badLogin', detail: '' }; account = String(args.name); return view();
+    case 'account_out': account = null; entries = new Map(); total = 0; return view();
+    case 'account_sync': return view();
+    case 'browser_status': return { played: opened ? Date.now() - opened : 0, page: String(opened), url: address, title: 'نموونەی پەڕە', video: { time: 9000, duration: 720000, paused: false }, tracks: Date.now() - opened > 1500 ? [{ id: 'a', label: 'English', lang: 'en', count: 240 }] : [] };
     case 'browser_track': case 'subs_parse': case 'subs_download': return cues;
     case 'subs_save': return 'Downloads/NOTPlayer/' + args.name + '.ckb.srt';
     case 'subs_search': return [{ fileId: 1, title: '2010 - Sample Film', release: 'Sample.Film.1080p', language: 'en', downloads: 1200 }];

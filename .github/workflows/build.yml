@@ -8,7 +8,7 @@ on:
     branches: [main]
     tags: ["v*"]
     # Neither changes the app: it reads the list online. Tags are always built.
-    paths-ignore: ["data/sites.json", "docs/**"]
+    paths-ignore: ["data/sites.json", "data/admins.json", "docs/**"]
   workflow_dispatch:
 
 permissions:

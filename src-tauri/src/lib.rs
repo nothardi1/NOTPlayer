@@ -11,10 +11,14 @@ mod settings;
 mod webview2;
 
 use notplayer_core::{
-    icons, opensubs,
+    account::{self, Account},
+    icons,
+    library::{Library, List},
+    opensubs, search,
     shield::{self, Shield},
     sites,
     subs::{self, Cue},
+    titles::{self, Title},
     translate::{self, Ask, OnLine, Online, Translator, GEMINI_MODELS},
     update,
 };
@@ -51,6 +55,12 @@ pub struct App {
     job: AtomicU64,
     /// The line being watched, as a place in the running translation.
     focus: AtomicUsize,
+    /// What was watched, and what is waiting to be.
+    library: Mutex<Library>,
+    account: Mutex<Option<Account>>,
+    /// One exchange with the server at a time.
+    syncing: Mutex<()>,
+    account_file: PathBuf,
     /// Name of the hidden object `page.js` puts on each page. New every start.
     channel: String,
 }
@@ -58,6 +68,18 @@ pub struct App {
 impl App {
     fn sites_file(&self) -> PathBuf {
         self.cache_dir.join("sites.json")
+    }
+    /// The project's own server, which translates and keeps accounts.
+    fn server(&self) -> notplayer_core::Result<String> {
+        sites::saved(&self.sites_file()).and_then(|l| l.translator).ok_or(notplayer_core::Error::Account("noAccounts"))
+    }
+    fn keep_account(&self, account: Option<Account>) -> Result<(), String> {
+        match &account {
+            Some(a) => settings::write(&self.account_file, a)?,
+            None => drop(std::fs::remove_file(&self.account_file)),
+        }
+        *self.account.lock().unwrap() = account;
+        Ok(())
     }
 }
 
@@ -84,6 +106,12 @@ impl From<tauri::Error> for Failure {
     }
 }
 type Reply<T> = Result<T, Failure>;
+
+/// Runs slow work, such as asking many sites at once, away from the threads
+/// that answer the interface.
+async fn aside<T: Send + 'static>(handle: AppHandle, work: impl FnOnce(&App) -> T + Send + 'static) -> Reply<T> {
+    Ok(tauri::async_runtime::spawn_blocking(move || work(&handle.state::<App>())).await?)
+}
 
 pub fn send(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
     let _ = app.emit_to("main", event, payload);
@@ -121,34 +149,159 @@ fn shield_status(app: State<App>) -> shield::Status {
     app.shield.status()
 }
 
-#[tauri::command(async)]
-fn shield_update(app: State<App>) -> Reply<shield::Status> {
-    Ok(app.shield.update(true)?)
+#[tauri::command]
+async fn shield_update(handle: AppHandle) -> Reply<shield::Status> {
+    aside(handle, |app| Ok(app.shield.update(true)?)).await?
 }
 
 /// A website's own icon as a `data:` address, for its tile.
-#[tauri::command(async)]
-fn site_icon(app: State<App>, url: String) -> Option<String> {
-    icons::icon(&url, &app.cache_dir.join("icons"))
+#[tauri::command]
+async fn site_icon(handle: AppHandle, url: String) -> Reply<Option<String>> {
+    aside(handle, move |app| icons::icon(&url, &app.cache_dir.join("icons"))).await
 }
 
 /// The home screen's sites: the copy on this device, or the current list.
+#[tauri::command]
+async fn sites_list(handle: AppHandle, fresh: bool) -> Reply<Option<sites::List>> {
+    aside(handle, move |app| {
+        let file = app.sites_file();
+        if fresh {
+            return Ok(Some(sites::load(sites::LIST, &file)?));
+        }
+        Ok(sites::saved(&file))
+    }).await?
+}
+
+// ----------------------------------------------------------- lists and account
+
+fn library_view(app: &App) -> Value {
+    let account = app.account.lock().unwrap().as_ref().map(|a| a.name.clone());
+    let library = app.library.lock().unwrap();
+    json!({ "entries": library.entries(), "milliseconds": library.milliseconds(), "account": account })
+}
+
 #[tauri::command(async)]
-fn sites_list(app: State<App>, fresh: bool) -> Reply<Option<sites::List>> {
-    let file = app.sites_file();
-    if fresh {
-        return Ok(Some(sites::load(sites::LIST, &file)?));
+fn library_get(app: State<App>) -> Value {
+    library_view(&app)
+}
+
+/// Which film or episode the open page is about, if it is about one.
+#[tauri::command(async)]
+fn browser_about(handle: AppHandle) -> Reply<Option<Title>> {
+    Ok(serde_json::from_value(ask_page(&handle, "about()")?).ok().and_then(|f| titles::understand(&f)))
+}
+
+/// Goes on where the viewer stopped, once the same video is there.
+#[tauri::command(async)]
+fn browser_resume(handle: AppHandle, position: u64, duration: u64) -> Reply<()> {
+    ask_page(&handle, &format!("resume({position},{duration})")).map(drop)
+}
+
+/// A video has been playing. `added` is how long since the last call.
+#[tauri::command(async)]
+fn library_play(app: State<App>, title: Option<Title>, position: u64, duration: u64, added: u64) -> Reply<Value> {
+    {
+        let mut library = app.library.lock().unwrap();
+        library.play(title.as_ref(), position, duration, added);
+        library.save(false)?;
     }
-    Ok(sites::saved(&file))
+    Ok(library_view(&app))
+}
+
+#[tauri::command(async)]
+fn library_mark(app: State<App>, title: Title, list: List, on: bool) -> Reply<Value> {
+    {
+        let mut library = app.library.lock().unwrap();
+        library.mark(&title, list, on);
+        library.save(true)?;
+    }
+    Ok(library_view(&app))
+}
+
+/// Name and picture for an address, without opening it.
+#[tauri::command]
+async fn library_link(handle: AppHandle, url: String) -> Reply<Option<Title>> {
+    aside(handle, move |_| search::look_up(&url)).await
+}
+
+/// Writes what is still waiting. The interface calls this when a film is left.
+#[tauri::command(async)]
+fn library_save(app: State<App>) -> Reply<()> {
+    Ok(app.library.lock().unwrap().save(true)?)
+}
+
+#[tauri::command]
+async fn picture(handle: AppHandle, url: String, page: String) -> Reply<Option<String>> {
+    aside(handle, move |app| icons::picture(&url, &page, &app.cache_dir.join("pictures"))).await
+}
+
+/// Looks for a name in one site.
+#[tauri::command]
+async fn search_site(handle: AppHandle, url: String, hint: String, words: String) -> Reply<search::Answer> {
+    aside(handle, move |app| search::search(&url, &hint, &words, &app.cache_dir)).await
+}
+
+#[tauri::command]
+async fn account_in(handle: AppHandle, name: String, password: String) -> Reply<Value> {
+    aside(handle, move |app| {
+        let account = account::sign_in(&app.server()?, &name, &password)?;
+        app.keep_account(Some(account))?;
+        app.library.lock().unwrap().send_all();
+        sync_now(app)?;
+        Ok(library_view(app))
+    }).await?
+}
+
+/// The lists go with the account, so that the next person starts empty. They
+/// are handed in first; without a connection, nothing happens.
+#[tauri::command]
+async fn account_out(handle: AppHandle) -> Reply<Value> {
+    aside(handle, move |app| {
+        match sync_now(app) {
+            Err(e) if e.code != "signedOut" => return Err(e),
+            _ => {}
+        }
+        let account = app.account.lock().unwrap().clone();
+        if let (Ok(server), Some(a)) = (app.server(), account) {
+            let _ = account::sign_out(&server, &a);
+        }
+        app.keep_account(None)?;
+        let mut library = app.library.lock().unwrap();
+        library.clear(&uuid::Uuid::new_v4().simple().to_string());
+        library.save(true)?;
+        drop(library);
+        Ok(library_view(app))
+    }).await?
+}
+
+#[tauri::command]
+async fn account_sync(handle: AppHandle) -> Reply<Value> {
+    aside(handle, move |app| sync_now(app).map(|_| library_view(app))).await?
+}
+
+fn sync_now(app: &App) -> Reply<()> {
+    let _one = app.syncing.lock().unwrap();
+    let Some(mut a) = app.account.lock().unwrap().clone() else { return Ok(()) };
+    let result = account::sync(&app.server()?, &mut a, &app.library);
+    match &result {
+        // Removed, or given a new password. What is on this device stays.
+        Err(e) if e.code() == "signedOut" => app.keep_account(None)?,
+        _ => app.keep_account(Some(a))?,
+    }
+    app.library.lock().unwrap().save(true)?;
+    result?;
+    Ok(())
 }
 
 // ------------------------------------------------------------------- updates
 
-#[tauri::command(async)]
-fn update_check(app: State<App>) -> Reply<Option<update::Release>> {
-    let found = update::check(env!("CARGO_PKG_VERSION"))?;
-    *app.update.lock().unwrap() = found.clone();
-    Ok(found)
+#[tauri::command]
+async fn update_check(handle: AppHandle) -> Reply<Option<update::Release>> {
+    aside(handle, |app| {
+        let found = update::check(env!("CARGO_PKG_VERSION"))?;
+        *app.update.lock().unwrap() = found.clone();
+        Ok(found)
+    }).await?
 }
 
 /// Downloads the version found by `update_check` and starts installing it.
@@ -261,16 +414,20 @@ fn subs_save(handle: AppHandle, cues: Vec<Cue>, name: String) -> Reply<String> {
     Ok(browser::save_text(&handle, &file, &subs::to_srt(&cues))?)
 }
 
-#[tauri::command(async)]
-fn subs_search(app: State<App>, query: String) -> Reply<Vec<opensubs::Found>> {
-    let key = app.settings.lock().unwrap().open_subs_key.clone();
-    Ok(opensubs::search(&key, &query)?)
+#[tauri::command]
+async fn subs_search(handle: AppHandle, query: String) -> Reply<Vec<opensubs::Found>> {
+    aside(handle, move |app| {
+        let key = app.settings.lock().unwrap().open_subs_key.clone();
+        Ok(opensubs::search(&key, &query)?)
+    }).await?
 }
 
-#[tauri::command(async)]
-fn subs_download(app: State<App>, file_id: u64) -> Reply<Vec<Cue>> {
-    let key = app.settings.lock().unwrap().open_subs_key.clone();
-    Ok(opensubs::download(&key, file_id)?)
+#[tauri::command]
+async fn subs_download(handle: AppHandle, file_id: u64) -> Reply<Vec<Cue>> {
+    aside(handle, move |app| {
+        let key = app.settings.lock().unwrap().open_subs_key.clone();
+        Ok(opensubs::download(&key, file_id)?)
+    }).await?
 }
 
 // --------------------------------------------------------------- translation
@@ -437,6 +594,7 @@ pub fn run() {
         .setup(|app| {
             let paths = app.path();
             let config_file = paths.app_config_dir()?.join("settings.json");
+            let account_file = config_file.with_file_name("account.json");
             let settings = Settings::load(&config_file);
             let data = paths.app_local_data_dir()?;
             let shield = Arc::new(Shield::new(data.join("filters")));
@@ -450,6 +608,10 @@ pub fn run() {
                 cache_dir: paths.app_cache_dir()?,
                 update: Mutex::new(None),
                 model_dir: data.join("nllb-600m"),
+                library: Mutex::new(Library::open(&data.join("library.json"), &uuid::Uuid::new_v4().simple().to_string())),
+                account: Mutex::new(settings::read(&account_file)),
+                syncing: Mutex::new(()),
+                account_file,
                 job: AtomicU64::new(0),
                 focus: AtomicUsize::new(0),
                 channel: format!("__np_{}", uuid::Uuid::new_v4().simple()),
@@ -474,9 +636,16 @@ pub fn run() {
             subs_parse, subs_save, subs_search, subs_download,
             translate_start, translate_cancel,
             offline_status, offline_download, offline_remove, key_page, sites_list, translate_focus, browser_patch,
+            library_get, library_play, library_mark, library_link, library_save, browser_about, browser_resume,
+            picture, search_site, account_in, account_out, account_sync,
         ])
-        .run(tauri::generate_context!())
-        .expect("NOTPlayer could not start");
+        .build(tauri::generate_context!())
+        .expect("NOTPlayer could not start")
+        .run(|handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                let _ = handle.state::<App>().library.lock().unwrap().save(true);
+            }
+        });
 }
 
 /// `page.js` with this session's channel name filled in.

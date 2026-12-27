@@ -15,6 +15,8 @@ const KEEP: Duration = Duration::from_secs(30 * 24 * 3600);
 /// Sites without an icon are asked again sooner.
 const KEEP_NONE: Duration = Duration::from_secs(24 * 3600);
 const MAX_ICON: u64 = 600_000;
+const MAX_PICTURE: u64 = 5 << 20;
+const MOST_PICTURES: usize = 800;
 const HEADERS: &[(&str, &str)] = &[("accept", "text/html,image/*,*/*;q=0.8"), ("accept-language", "ckb,ku,ar,en;q=0.6")];
 
 static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<link\b[^>]{1,1500}>").unwrap());
@@ -40,6 +42,38 @@ pub fn icon(page: &str, cache: &Path) -> Option<String> {
         let _ = fs::write(&file, bytes.as_deref().unwrap_or_default());
     }
     found.flatten().and_then(|b| to_data(&b))
+}
+
+/// A film's picture as a `data:` address. `page` is where it was seen, because
+/// many sites only hand out pictures to their own pages.
+pub fn picture(url: &str, page: &str, cache: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let url = Url::parse(url).ok().filter(|u| matches!(u.scheme(), "http" | "https"))?;
+    let name: String = Sha256::digest(url.as_str()).iter().take(16).map(|b| format!("{b:02x}")).collect();
+    let file = cache.join(name);
+    if let Ok(bytes) = fs::read(&file) {
+        return to_data(&bytes);
+    }
+    let page = Url::parse(page).ok().filter(|p| matches!(p.scheme(), "http" | "https"));
+    let mut headers = HEADERS.to_vec();
+    if let Some(p) = &page {
+        headers.push(("referer", p.as_str()));
+    }
+    let bytes = http::get_within(url.as_str(), &headers, MAX_PICTURE, Duration::from_secs(20)).ok().filter(|b| kind(b).is_some())?;
+    let _ = fs::create_dir_all(cache);
+    let _ = fs::write(&file, &bytes);
+    make_room(cache);
+    to_data(&bytes)
+}
+
+/// Pictures from searches pile up, so the oldest go once there are many.
+fn make_room(cache: &Path) {
+    let Ok(dir) = fs::read_dir(cache) else { return };
+    let mut files: Vec<_> = dir.flatten().filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f.path()))).collect();
+    if files.len() > MOST_PICTURES {
+        files.sort();
+        files.iter().take(files.len() - MOST_PICTURES * 3 / 4).for_each(|f| drop(fs::remove_file(&f.1)));
+    }
 }
 
 /// `None` when the site could not be reached at all.
@@ -107,6 +141,7 @@ fn kind(b: &[u8]) -> Option<&'static str> {
         [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
         [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
         [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        [_, _, _, _, b'f', b't', b'y', b'p', b'a', b'v', b'i', b'f', ..] => Some("image/avif"),
         [0, 0, 1, 0, n, ..] if *n > 0 => Some("image/x-icon"),
         _ if text().contains("<svg") && !text().contains("<html") => Some("image/svg+xml"),
         _ => None,

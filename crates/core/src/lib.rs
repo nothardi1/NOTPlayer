@@ -2,14 +2,18 @@
 //! English -> Kurdish Sorani translation. No UI or webview code lives here, so
 //! everything can be tested with plain `cargo test`.
 
+pub mod account;
 pub mod http;
 pub mod icons;
+pub mod library;
 #[cfg(feature = "offline")]
 pub mod offline;
 pub mod opensubs;
+pub mod search;
 pub mod shield;
 pub mod sites;
 pub mod subs;
+pub mod titles;
 pub mod translate;
 pub mod update;
 
@@ -36,6 +40,9 @@ pub enum Error {
     List(String),
     #[error("the downloaded update is damaged")]
     Damaged,
+    /// Signing in or keeping the lists on the server. Holds the code itself.
+    #[error("account: {0}")]
+    Account(&'static str),
     #[error("cancelled")]
     Cancelled,
 }
@@ -59,6 +66,7 @@ impl Error {
             Error::Offline(_) => "offline",
             Error::List(_) => "list",
             Error::Damaged => "damaged",
+            Error::Account(code) => code,
             Error::Cancelled => "cancelled",
         }
     }
