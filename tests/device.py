@@ -131,16 +131,14 @@ def tests():
     in_frame('player.html', 'document.exitFullscreen()'); check('and returns to its place', wait(lambda: abs(page('index.html').js('document.documentElement.clientWidth') - a['w']) < 20, 8), page('index.html').js('innerWidth'))
 
     if system == 'android':
-        subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(2)
-        for _ in range(8):
-            if app.js("!!document.querySelector('.home')"): break
-            subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(1.5)
-        check('the back button leads home', app.js("!!document.querySelector('.home')"))
+        pid = lambda: subprocess.run(['adb', 'shell', 'pidof', 'com.notplayer.app'], capture_output=True, text=True).stdout.strip()
+        front = lambda: 'com.notplayer.app' in subprocess.run(['adb', 'shell', 'dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity"'], capture_output=True, text=True).stdout
+        subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); home = wait(lambda: app.js("!!document.querySelector('.home')"), 10); time.sleep(1.5)
+        check('the back button leads home', home and front(), (home, front()))
+        bar = app.js("[document.querySelector('nav').getBoundingClientRect().bottom, innerHeight, getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom')]"); check("the menu stays above the phone's buttons", bar[1] - bar[0] >= 20, bar); picture('home-again')
         app.js("document.querySelector('nav button:nth-child(4)').click()"); time.sleep(0.6); subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(1.5)
         check('and home from the settings', app.js("!!document.querySelector('.home')"))
         subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(3)
-        pid = lambda: subprocess.run(['adb', 'shell', 'pidof', 'com.notplayer.app'], capture_output=True, text=True).stdout.strip()
-        front = lambda: 'com.notplayer.app' in subprocess.run(['adb', 'shell', 'dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity"'], capture_output=True, text=True).stdout
         was = pid(); check('back at home leaves the app without closing it', was and not front(), (was, front()))
         subprocess.run(['adb', 'shell', 'am', 'start', '-W', '-n', 'com.notplayer.app/.MainActivity'], capture_output=True); time.sleep(2)
         check('and it is still there afterwards', pid() == was and app.js("!!document.querySelector('.home')"), (was, pid()))

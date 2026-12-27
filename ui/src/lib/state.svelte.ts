@@ -23,7 +23,7 @@ class AppState {
     on('update', (p) => (this.update.progress = p.done / p.total));
     on('browser', (e) => {
       if (e.type === 'insets') this.#insets(e);
-      if (e.type === 'back' && this.view !== 'browser') this.#back();
+      if (e.type === 'back') this.#back();
       if (e.type === 'install') {
         this.update.phase = 'ready';
         if (e.result === 'conflict') this.say('ئەم وەشانە بە کلیلێکی تر واژۆ کراوە. ئەپە کۆنەکە بسڕەوە و نوێیەکە لە GitHub دابگرە.', true);
@@ -39,11 +39,11 @@ class AppState {
     setInterval(look, 6 * 3600_000);
   }
 
-  /** The phone's back button. The browser view handles it by itself. */
+  /** The phone's back button, when the open page has nothing to go back to. */
   #back() {
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     if (dialog) dialog.close();
-    else if (this.view !== 'home') this.view = 'home';
+    else if (this.view !== 'home') this.home();
     else api.nav('leave').catch(() => {});
   }
 
@@ -96,6 +96,12 @@ class AppState {
   open(url: string) {
     this.goto = url;
     this.view = 'browser';
+  }
+
+  /** Leaving the browser view also closes the page. */
+  home() {
+    this.goto = '';
+    this.view = 'home';
   }
 
   get canTranslate() {

@@ -64,11 +64,6 @@
     editing = true;
     tick().then(() => field?.select());
   }
-  function leave() {
-    api.close().catch(() => {});
-    app.goto = '';
-    app.view = 'home';
-  }
   function star() {
     const s = app.settings;
     if (starred) s.bookmarks = s.bookmarks.filter((b) => b.url !== url);
@@ -105,7 +100,6 @@
       } else if (e.type === 'title') { title = e.title; remember(); }
       else if (e.type === 'popup') popup = e.url;
       else if (e.type === 'crashed') { crashed = true; loading = false; }
-      else if (e.type === 'back') leave();
     });
     const timer = setInterval(async () => {
       app.shield = await api.shieldStatus();
@@ -132,7 +126,7 @@
 
 <div class={['browser', { panel }]}>
   <header>
-    <button class="icon-btn" onclick={leave} aria-label="گەڕانەوە بۆ سەرەکی"><Icon name="home" /></button>
+    <button class="icon-btn" onclick={() => app.home()} aria-label="گەڕانەوە بۆ سەرەکی"><Icon name="home" /></button>
     <span class="arrows">
       <button class="icon-btn" onclick={() => api.nav('back')} aria-label="پەڕەی پێشوو"><Icon name="right" /></button>
       <button class="icon-btn" onclick={() => api.nav('forward')} aria-label="پەڕەی دواتر"><Icon name="left" /></button>

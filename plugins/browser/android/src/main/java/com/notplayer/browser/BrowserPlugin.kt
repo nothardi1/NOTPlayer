@@ -109,6 +109,7 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
      */
     private var activity: Activity = first
     private var light = false
+    private var sent = emptyList<Double>()
     private var web: WebView? = null
     private var events: Channel? = null
     private var pageScript = ""
@@ -335,6 +336,12 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         back.remove()
         window.onBackPressedDispatcher.addCallback(window, back)
         paintBars()
+        sent = emptyList()
+        // Their size is only right after Android has drawn them, and changes in full screen.
+        ViewCompat.setOnApplyWindowInsetsListener(window.window.decorView) { v, all ->
+            v.post { sendInsets() }
+            ViewCompat.onApplyWindowInsets(v, all)
+        }
         window.window.decorView.post { sendInsets() }
     }
 
@@ -355,7 +362,10 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         val all = ViewCompat.getRootWindowInsets(activity.window.decorView) ?: return
         val bars = all.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val d = activity.resources.displayMetrics.density.toDouble()
-        send("insets", "top" to bars.top / d, "bottom" to bars.bottom / d, "left" to bars.left / d, "right" to bars.right / d)
+        val now = listOf(bars.top / d, bars.bottom / d, bars.left / d, bars.right / d)
+        if (now == sent) return
+        sent = now
+        send("insets", "top" to now[0], "bottom" to now[1], "left" to now[2], "right" to now[3])
     }
 
     private fun drop() {
