@@ -325,8 +325,9 @@ fn results(at: &Url, asked: &Url, html: &str, words: &str) -> Vec<Title> {
             }
             continue;
         };
-        let points = points.max(if score(&slug) >= enough { enough } else { 0 });
         let image = inside.map(|i| i.1).or_else(|| nearby(a, at, &img, &link)).unwrap_or_default();
+        // A name in another language still counts, but not links that only repeat the words, such as other kinds of search.
+        let points = points.max(if score(&slug) >= enough && !image.is_empty() { enough } else { 0 });
         let key = url.to_string();
         let entry = all.entry(key.clone()).or_insert_with(|| (Found { name: String::new(), url: key.clone(), image: String::new() }, 0));
         if entry.0.name.is_empty() || points > entry.1 {
@@ -437,7 +438,7 @@ mod tests {
         let sizes = r#"<div><div><picture><source srcset="/p/5.jpg?s=600"><source srcset="/p/5.jpg?s=480"><img src="data:image/png;base64,x" alt="Night"></picture></div><a href="/f/5" aria-label="View Night"></a></div>"#;
         assert_eq!(found(&format!("{sizes}{}", sizes.replace('5', "6")), "night"), [("Night".into(), "/f/5".into(), "/p/5.jpg?s=600".into()), ("Night".into(), "/f/6".into(), "/p/6.jpg?s=600".into())]);
         assert_eq!(found(r#"<a href="/f/4"><i style="background-image: url('/p/4.jpg')"></i>Night</a>"#, "night")[0].2, "/p/4.jpg");
-        assert!(found("<a href=/x>something</a>", "night").is_empty());
+        assert!(found("<a href=/x>something</a><a href='/web/*/night'>Web Sites</a>", "night").is_empty());
         assert!(found("", "the").is_empty());
     }
 
