@@ -28,7 +28,7 @@ NOTPlayer looks for new versions in this repository's releases and updates itsel
 
 1. Raise `version` in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/core/Cargo.toml` and `plugins/browser/Cargo.toml`.
 2. Write what changed in `NEWS.md`. The app shows its first lines.
-3. Commit, then push a tag with the same number: `git tag v0.3.0`, `git push origin main v0.3.0`.
+3. Commit and push. Then open **Releases > Draft a new release**, type the same number as the tag, for example `v0.3.0`, and press **Publish release**. The files are added about 15 minutes later. Pushing the tag with git does the same.
 
 ### Signing key for Android
 

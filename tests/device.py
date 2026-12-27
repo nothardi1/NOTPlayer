@@ -168,12 +168,22 @@ def update():
     app = page('tauri.localhost', 60); before = call('app_info')['ok']['version']
     shown = wait(lambda: app.js("document.querySelector('.home aside')?.innerText"), 30); check('the new version is offered', shown, shown); picture('offered')
     app.js("document.querySelector('.home aside .main').click()"); time.sleep(3)
+    follow(before)
+def replace():
+    """Runs a newer installer over the open app, the way the app itself does after a download."""
+    global app
+    app = page('tauri.localhost', 60); before = call('app_info')['ok']['version']
+    s = call('settings_get')['ok']; call('settings_set', json.dumps({'settings': s | {'theme': 'light'}}))
+    subprocess.Popen([str(next(pathlib.Path('setup').glob('*.exe')).resolve()), '/P', '/R', '/UPDATE']); subprocess.run(['taskkill', '/F', '/IM', 'notplayer.exe'])
+    follow(before); check('changed settings are kept', call('settings_get')['ok']['theme'] == 'light')
+def follow(before):
+    global app
     def newer():
         global app
         app = page('tauri.localhost', 5); v = call('app_info')['ok']['version']; return v != before and v
     after = wait(newer, 150, 2); check('the app updated itself and opened again', after, f'{before} -> {after}'); print('     version:', before, '->', after)
     if after: time.sleep(2); check('and offers nothing more', not app.js("!!document.querySelector('.home aside')")); check('settings are kept', call('settings_get')['ok']['theme'] in ('dark', 'light')); picture('updated')
-try: {'sites': real_sites, 'update': update}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
+try: {'sites': real_sites, 'update': update, 'replace': replace}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
 except Exception as e:
     import traceback; traceback.print_exc(); check('test run finished', False, e)
     try: picture('error')

@@ -10,7 +10,10 @@ on:
         description: Run number of a finished Build
         required: true
       what:
-        description: Leave empty for the full check, or sites, or update
+        description: Leave empty for the full check, or sites, update, or replace
+        default: ''
+      old:
+        description: For replace, run number of an older Build to start from
         default: ''
       sites:
         description: For sites, other addresses to open, with spaces between
@@ -32,11 +35,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: NOTPlayer-Windows, path: setup, run-id: "${{ inputs.build }}", github-token: "${{ github.token }}" }
+      - if: inputs.old != ''
+        uses: actions/download-artifact@v4
+        with: { name: NOTPlayer-Windows, path: old, run-id: "${{ inputs.old }}", github-token: "${{ github.token }}" }
       - run: pip install websocket-client pillow
       - name: Install and use the app
         shell: pwsh
         run: |
-          Start-Process -Wait (Get-ChildItem setup\*.exe).FullName -ArgumentList '/S'
+          $from = if (Test-Path old) { 'old' } else { 'setup' }
+          Start-Process -Wait (Get-ChildItem $from\*.exe).FullName -ArgumentList '/S'
           Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 np.test"
           $dir = "$env:LOCALAPPDATA\NOTPlayer"
           Get-ChildItem $dir | Select-Object Name, Length | Out-String | Write-Host
@@ -48,7 +55,7 @@ jobs:
           Start-Sleep 6
           python tests/device.py windows ${{ inputs.what }}
           $code = $LASTEXITCODE
-          if ('${{ inputs.what }}' -ne 'update' -and $app.HasExited) { Write-Host "The app closed by itself with code $($app.ExitCode)"; exit 1 }
+          if ('${{ inputs.what }}' -notin 'update', 'replace' -and $app.HasExited) { Write-Host "The app closed by itself with code $($app.ExitCode)"; exit 1 }
           exit $code
 
   android:

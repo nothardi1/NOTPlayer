@@ -122,4 +122,10 @@ jobs:
             echo "::warning::No Android signing key set, so this release has no APK. See README."
             rm -f files/NOTPlayer.apk
           fi
-          gh release create "$GITHUB_REF_NAME" files/* --title "NOTPlayer $version" --notes-file NEWS.md
+          # Already there when the tag was made on GitHub's own "New release" page.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" files/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "NOTPlayer $version" --notes-file NEWS.md
+          else
+            gh release create "$GITHUB_REF_NAME" files/* --title "NOTPlayer $version" --notes-file NEWS.md
+          fi
