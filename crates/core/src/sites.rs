@@ -97,8 +97,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_list_in_the_repository_is_complete() {
-        let raw = include_bytes!("../../../data/sites.json");
+    fn the_built_in_list_is_complete() {
+        let raw = include_bytes!("../../../ui/src/lib/built-in.json");
         let v: serde_json::Value = serde_json::from_slice(raw).unwrap();
         let count = |v: &serde_json::Value| v.as_array().unwrap().iter().map(|s| s["sites"].as_array().unwrap().len()).sum::<usize>();
         let list = read(raw).unwrap();

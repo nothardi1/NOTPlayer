@@ -1,7 +1,7 @@
 import { api, asFailure, on } from './api';
 import { errorText } from './text';
 import type { AppInfo, Insets, Release, Section, Settings, ShieldStatus } from './types';
-import builtIn from '../../../data/sites.json';
+import builtIn from './built-in.json';
 
 export type View = 'home' | 'browser' | 'player' | 'subs' | 'settings';
 
@@ -11,7 +11,7 @@ class AppState {
   settings = $state<Settings>(null!);
   shield = $state<ShieldStatus>({ enabled: true, blocked: 0, rulesReady: false, updated: null });
   offline = $state({ available: false, installed: false });
-  /** The home screen's sites, edited on the admin page. This copy is for a first start without internet. */
+  /** The home screen's sites, edited on the admin page. The built-in ones show until that list has loaded once. */
   sections = $state.raw<Section[]>(builtIn.sections);
   ready = $state(false);
   toast = $state<{ text: string; bad: boolean } | null>(null);

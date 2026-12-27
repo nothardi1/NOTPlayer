@@ -9,7 +9,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', 8940), functools.partial(Quiet, directory=str(root / 'docs'))).serve_forever, daemon=True).start()
 
-hub = {'text': (root / 'data/sites.json').read_text('utf-8'), 'sha': 'a1', 'saves': [], 'seen': []}
+hub = {'text': (root / 'ui/src/lib/built-in.json').read_text('utf-8'), 'sha': 'a1', 'saves': [], 'seen': []}
 def github(route):
     r = route.request; path = r.url.split('/nothardi1/NOTPlayer/')[1].split('?')[0]; head = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'}
     answer = lambda status, body: route.fulfill(status=status, headers=head, content_type='application/json', body=json.dumps(body))
@@ -74,5 +74,5 @@ with sync_playwright() as p:
         pg.get_by_text('چوونە دەرەوە').click(); pg.wait_for_selector('.enter'); pg.reload(); pg.wait_for_selector('.enter'); check(f'{size}: signing out forgets the key', pg.evaluate('sessionStorage.length + localStorage.length') == 0)
         check(f'{size}: no errors', not errors, errors); ctx.close()
     b.close()
-check('the list is unchanged after all this', json.loads(hub['text']) == json.loads((root / 'data/sites.json').read_text('utf-8')))
+check('the list is unchanged after all this', json.loads(hub['text']) == json.loads((root / 'ui/src/lib/built-in.json').read_text('utf-8')))
 sys.exit(bool(fails))

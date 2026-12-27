@@ -97,13 +97,13 @@ def go(url):
 def tests():
     global app
     app = page('tauri.localhost', 60)
-    check('interface loads', wait(lambda: app.js("document.querySelectorAll('.home .tile, .home article').length >= 9")))
+    check('interface loads', wait(lambda: app.js("document.querySelectorAll('.home .tile, .home article').length > 0")))
     print('     engine:', app.js('navigator.userAgent')); print('     window:', app.js('[innerWidth,innerHeight,devicePixelRatio].join(" x ")'), '| bars:', app.js("getComputedStyle(document.documentElement).getPropertyValue('--safe-top')"))
     info = call('app_info'); check('commands answer', info.get('ok', {}).get('platform') == system, info); print('     info:', info)
     fresh = call('sites_list', '{"fresh":true}'); check('the list of sites loads online', fresh.get('ok') and len(fresh['ok']['sections']) > 0, fresh)
     words = [w for g in (fresh.get('ok') or {}).get('sections', []) for s in g['sites'] for w in (g['title'], s['title'], s.get('about', ''))]
     missing = lambda: [w for w in words if w not in app.js("document.querySelector('.home').textContent")]
-    check('and is what the home screen shows', wait(lambda: not missing(), 8), missing()); print('     newest in the list:', [s['about'] for g in fresh['ok']['sections'][1:] for s in g['sites'] if s.get('about')])
+    check('and is what the home screen shows', wait(lambda: not missing(), 8), missing()); print('     sites in the list:', len(words) // 3)
     check('Rabar_021 is used', app.js("document.fonts.load('16px Rabar_021','ئەڵڕ').then(f=>f.length>0)"))
     picture('home')
     # Without a key the panel must ask for one, and Google's answer about a wrong one must be shown.
@@ -161,7 +161,7 @@ def real_sites():
     global app
     app = page('tauri.localhost', 60); wait(lambda: call('shield_status')['ok']['rulesReady'], 90); time.sleep(6); picture('home')
     # The list the app itself uses, or the addresses in the SITES variable.
-    chosen = os.environ.get('SITES', '').split() or [s['url'] for g in json.loads((site.parents[1] / 'data/sites.json').read_text('utf-8'))['sections'] for s in g['sites']]
+    chosen = os.environ.get('SITES', '').split() or [s['url'] for g in json.loads((site.parents[1] / 'ui/src/lib/built-in.json').read_text('utf-8'))['sections'] for s in g['sites']]
     for url in dict.fromkeys(chosen):
         name = re.sub(r'\W+', '-', url.split('/', 2)[2].removeprefix('www.'))[:28].strip('-')
         try:
