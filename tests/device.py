@@ -58,7 +58,7 @@ def wait(what, seconds=30, step=0.5):
     return last
 def page(match, seconds=20):
     t = wait(lambda: next((t for t in targets() if t['type'] in ('page', 'iframe') and match in t['url']), None), seconds)
-    if not t: raise RuntimeError(f'no page {match!r}; open: ' + str([(t["type"], t["url"][:60]) for t in targets()]))
+    if not t: raise RuntimeError(f'no page {match!r}; open: ' + str(wait(lambda: [(t['type'], t['url'][:60]) for t in targets()], 1)))
     return Page(t)
 def in_frame(match, code):
     """Other-site frames are separate targets on Windows, and part of the page on Android."""
@@ -85,13 +85,15 @@ def check(name, ok, info=''):
     if not ok: fails.append(name)
 
 # ------------------------------------------------------------------------ tests
-app = page('tauri.localhost', 60)
+app = None
 call = lambda cmd, args='{}': app.js(f"window.__TAURI_INTERNALS__.invoke({json.dumps(cmd)},{args}).then(r=>({{ok:r===undefined?null:r}}),e=>({{err:e}}))")
 def go(url):
     app.js("document.querySelector('.browser header .icon-btn')?.click()"); time.sleep(0.8)
     app.js(f"""(async()=>{{const i=document.querySelector('form[role=search] input');i.value={json.dumps(url)};i.dispatchEvent(new Event('input',{{bubbles:true}}));
         await new Promise(r=>setTimeout(r,80));document.querySelector('form[role=search]').requestSubmit()}})()""")
 def tests():
+    global app
+    app = page('tauri.localhost', 60)
     check('interface loads', wait(lambda: app.js("document.querySelectorAll('.home .tile').length >= 9")))
     print('     engine:', app.js('navigator.userAgent')); print('     window:', app.js('[innerWidth,innerHeight,devicePixelRatio].join(" x ")'), '| bars:', app.js("getComputedStyle(document.documentElement).getPropertyValue('--safe-top')"))
     info = call('app_info'); check('commands answer', info.get('ok', {}).get('platform') == system, info); print('     info:', info)
