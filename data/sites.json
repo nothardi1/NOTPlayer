@@ -4,54 +4,24 @@
       "title": "فیلم و زنجیرەی کوردی",
       "sites": [
         {
-          "title": "کوردماکس",
-          "url": "https://www.kurdmax.tv/ku/series",
-          "about": "زنجیرەی دۆبلاژکراو بە کوردی.",
-          "parts": [
-            {
-              "title": "هەموو زنجیرەکان",
-              "url": "https://www.kurdmax.tv/ku/series"
-            },
-            {
-              "title": "بەرنامەکان",
-              "url": "https://www.kurdmax.tv/ku/programs"
-            }
-          ]
+          "title": "Beenar",
+          "url": "https://beenar.net/"
         },
         {
-          "title": "کوردبین",
-          "url": "https://kurdbin.kurdsat.tv/",
-          "about": "فیلم، دراما و بەرنامەی کوردی، بەخۆڕایی.",
-          "parts": [
-            {
-              "title": "دراما",
-              "url": "https://kurdbin.kurdsat.tv/2"
-            },
-            {
-              "title": "فیلمی کوردی",
-              "url": "https://kurdbin.kurdsat.tv/5"
-            },
-            {
-              "title": "فیلمی بیانی",
-              "url": "https://kurdbin.kurdsat.tv/9"
-            },
-            {
-              "title": "دۆکیومێنتاری",
-              "url": "https://kurdbin.kurdsat.tv/6"
-            },
-            {
-              "title": "زنجیرەی مناڵان",
-              "url": "https://kurdbin.kurdsat.tv/3"
-            }
-          ]
+          "title": "Kurdsubtitle",
+          "url": "https://kurdsubtitle.net/"
         },
         {
-          "title": "وار",
-          "url": "https://www.waarmedia.com/"
+          "title": "Shafilm",
+          "url": "https://shafilm.vip/"
         },
         {
-          "title": "کوردسات",
-          "url": "https://www.kurdsat.tv/ckb"
+          "title": "Kurdfilm",
+          "url": "https://kurdfilm.krd/"
+        },
+        {
+          "title": "Kurdcinama",
+          "url": "https://kurdcinama.com/"
         }
       ]
     },
@@ -59,35 +29,8 @@
       "title": "فیلم و زنجیرەی جیهانی",
       "sites": [
         {
-          "title": "Plex",
-          "url": "https://watch.plex.tv/",
-          "about": "فیلم و زنجیرەی بەخۆڕایی بە ئینگلیزی."
-        },
-        {
-          "title": "Rakuten Viki",
-          "url": "https://www.viki.com/",
-          "about": "درامای کۆری و ئاسیایی."
-        },
-        {
-          "title": "Filmzie",
-          "url": "https://filmzie.com/"
-        },
-        {
-          "title": "MBC Shahid",
-          "url": "https://shahid.mbc.net/en",
-          "about": "زنجیرە و فیلمی عەرەبی و تورکی."
-        },
-        {
-          "title": "1001",
-          "url": "https://1001.tv"
-        },
-        {
           "title": "YouTube",
           "url": "https://www.youtube.com"
-        },
-        {
-          "title": "Internet Archive",
-          "url": "https://archive.org/details/feature_films"
         }
       ]
     }
