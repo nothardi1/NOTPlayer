@@ -15,7 +15,7 @@ export const api = {
   shieldStatus: () => call<ShieldStatus>('shield_status'),
   shieldUpdate: () => call<ShieldStatus>('shield_update'),
   siteIcon: (url: string) => call<string | null>('site_icon', { url }),
-  sites: (fresh: boolean) => call<{ sections: Section[] } | null>('sites_list', { fresh }),
+  sites: (fresh: boolean) => call<{ sections: Section[]; translator?: string } | null>('sites_list', { fresh }),
   updateCheck: () => call<Release | null>('update_check'),
   updateInstall: () => call<void>('update_install'),
 

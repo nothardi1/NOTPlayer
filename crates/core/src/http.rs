@@ -29,7 +29,11 @@ pub fn agent(timeout: Duration) -> ureq::Agent {
 }
 
 pub fn get_bytes(url: &str, headers: &[(&str, &str)], max: u64) -> Result<Vec<u8>> {
-    let mut req = agent(Duration::from_secs(60)).get(url);
+    get_within(url, headers, max, Duration::from_secs(60))
+}
+
+pub fn get_within(url: &str, headers: &[(&str, &str)], max: u64, limit: Duration) -> Result<Vec<u8>> {
+    let mut req = agent(limit).get(url);
     for (k, v) in headers {
         req = req.header(*k, *v);
     }

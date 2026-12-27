@@ -10,6 +10,9 @@ pub const LIST: &str = "https://raw.githubusercontent.com/nothardi1/NOTPlayer/ma
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct List {
     pub sections: Vec<Section>,
+    /// The server that translates for everyone, if the owner has set one up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translator: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -65,7 +68,8 @@ fn read(body: &[u8]) -> Result<List> {
             (!sites.is_empty()).then_some(Section { title, sites })
         })
         .collect();
-    Ok(List { sections })
+    let translator = address(&v["translator"]).filter(|a| a.starts_with("https://")).map(|a| a.trim_end_matches('/').to_owned());
+    Ok(List { sections, translator })
 }
 
 fn site(v: &serde_json::Value) -> Option<Site> {
@@ -120,6 +124,10 @@ mod tests {
         assert_eq!(list.sections[0].title, "A");
         assert_eq!(list.sections[0].sites.len(), 1);
         assert_eq!(list.sections[0].sites[0].parts, [Part { title: "q".into(), url: "https://a.example/q".into() }]);
+        assert_eq!(list.translator, None);
+        let with = |a: &str| read(format!(r#"{{"sections":[],"translator":"{a}"}}"#).as_bytes()).unwrap().translator;
+        assert_eq!(with("https://t.example.workers.dev/").as_deref(), Some("https://t.example.workers.dev"));
+        assert_eq!(with("http://t.example"), None);
         assert!(read(b"<html>").is_err());
         assert!(read(b"{}").is_err());
     }

@@ -38,6 +38,8 @@ with sync_playwright() as p:
         ctx = b.new_context(viewport={'width': w, 'height': ht}); pg = ctx.new_page(); errors = []
         pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
         ctx.route('https://api.github.com/**', github); ctx.route('https://www.google.com/**', lambda r: r.abort())
+        worker = lambda r: r.fulfill(status=501, headers={'access-control-allow-origin': '*'}, body='{"error":{"message":"API key not valid"}}') if 'broken' in r.request.url else r.fulfill(headers={'access-control-allow-origin': '*'}, body='data: {"candidates":[{"content":{"parts":[{"text":"0|لە کوێ بوویت؟\\n"}]}}]}\r\n\r\n')
+        ctx.route('https://*.workers.dev/**', worker)
         shot = lambda n: pg.screenshot(path=str(out / f'{size}-{n}.png'), full_page=n in ('editor', 'enter'))
         fits = lambda: pg.evaluate('document.documentElement.scrollWidth <= innerWidth')
         sign = lambda k: (pg.fill('input[type=password]', k), pg.click('form .main'))
@@ -61,6 +63,13 @@ with sync_playwright() as p:
         pg.click('#save'); until(pg, "document.querySelector('#save').disabled && document.querySelector('.toast')")
         new = sites()[0]['sites'][-1]; check(f'{size}: it is saved as entered', new == {'title': 'فیلمی نوێ', 'url': f'https://{size}.films.example/new', 'about': 'فیلمی خۆڕایی', 'parts': [{'title': 'دراما', 'url': 'https://films.example/drama'}]}, new)
         check(f'{size}: with a clear note in the history', hub['saves'][-1] == 'Sites: add فیلمی نوێ', hub['saves'][-1])
+        # One server for everyone's translations.
+        box = pg.locator('#translator'); link = box.locator('a').nth(1).get_attribute('href'); check(f'{size}: the server is one click away', link == 'https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Fnothardi1%2FNOTPlayer%2Ftree%2Fmain%2Fserver', link)
+        for typed, word in (('example.com', 'workers.dev'), ('broken.me.workers.dev', 'API key not valid')):
+            box.locator('input').fill(typed); box.locator('.main').click(); until(pg, "document.querySelector('#translator .problem').textContent"); check(f'{size}: {typed} is explained', word in box.locator('.problem').inner_text(), box.locator('.problem').inner_text())
+        shot('translator'); box.locator('input').fill('https://notplayer-translate.me.workers.dev/'); box.locator('.main').click(); until(pg, "!document.querySelector('#translator')"); pg.click('#save'); until(pg, "document.querySelector('#save').disabled"); pg.wait_for_timeout(200)
+        check(f'{size}: a working server is saved', json.loads(hub['text']).get('translator') == 'https://notplayer-translate.me.workers.dev' and hub['saves'][-1] == 'Sites: translate for everyone', hub['saves'][-1])
+        pg.get_by_text('تاقیکردنەوە', exact=True).click(); pg.wait_for_selector('.fine'); check(f'{size}: it can be tested later', 'لە کوێ بوویت؟' in pg.inner_text('.fine')); shot('active'); pg.get_by_text('لابردن', exact=True).click(); d.get_by_text('لابردن', exact=True).click(); pg.click('#save'); until(pg, "document.querySelector('#save').disabled"); pg.wait_for_timeout(200); check(f'{size}: and removed', 'translator' not in hub['text'])
         # Order, removal, undo.
         first = sites()[1]['sites'][0]['title']; pg.locator('.section').nth(1).locator('.tile').first.click(); d.get_by_text('دواتر').click(); d.get_by_text('پاشگەزبوونەوە').click()
         check(f'{size}: order changes', first in pg.locator('.section').nth(1).locator('.tile').nth(1).inner_text()); pg.click('#undo'); check(f'{size}: undo brings it back', first in pg.locator('.section').nth(1).locator('.tile').first.inner_text() and pg.is_disabled('#save'))

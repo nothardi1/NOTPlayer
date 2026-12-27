@@ -27,7 +27,8 @@ export class SubSession {
   detail = $state('');
   /** Shown while the service asks for a pause. */
   waiting = $state('');
-  badKey = $state(false);
+  /** Another key of the viewer's own would solve it. */
+  needsKey = $state(false);
   visible = $state(true);
   shift = $state(0);
 
@@ -73,7 +74,7 @@ export class SubSession {
           console.error(e.error.code, e.error.detail);
           this.error = errorText(e.error.code);
           this.detail = e.error.detail;
-          this.badKey = e.error.code === 'badKey' && app.settings.engine === 'gemini';
+          this.needsKey = ['badKey', 'dailyLimit', 'missingKey'].includes(e.error.code) && app.settings.engine === 'gemini';
         }
       }
     });
@@ -167,7 +168,7 @@ export class SubSession {
     const missing = this.source.filter((c) => !this.done.has(keyOf(c)));
     if (!missing.length) return;
     this.error = this.detail = this.waiting = '';
-    this.badKey = false;
+    this.needsKey = false;
     this.#wanted = true;
     this.working = true;
     const now = (await this.#target.time()) - this.shift;

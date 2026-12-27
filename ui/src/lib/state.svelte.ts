@@ -13,6 +13,8 @@ class AppState {
   offline = $state({ available: false, installed: false });
   /** The home screen's sites, edited on the admin page. The built-in ones show until that list has loaded once. */
   sections = $state.raw<Section[]>(builtIn.sections);
+  /** The owner has set up a server that translates for everyone, so nobody needs a key. */
+  shared = $state(false);
   ready = $state(false);
   toast = $state<{ text: string; bad: boolean } | null>(null);
   update = $state<{ release: Release | null; phase: 'hidden' | 'ready' | 'loading' | 'installing'; progress: number }>({ release: null, phase: 'hidden', progress: 0 });
@@ -37,7 +39,7 @@ class AppState {
     });
     const [settings, info, saved] = await Promise.all([api.getSettings(), api.info(), api.sites(false).catch(() => null)]);
     [this.settings, this.info] = [settings, info];
-    if (saved) this.sections = saved.sections;
+    if (saved) { this.sections = saved.sections; this.shared = !!saved.translator; }
     if (this.info.insets) this.#insets(this.info.insets);
     [this.shield, this.offline] = await Promise.all([api.shieldStatus(), api.offlineStatus()]);
     this.ready = true;
@@ -53,7 +55,7 @@ class AppState {
     if (Date.now() - this.#sitesAt < 3 * 60_000) return;
     this.#sitesAt = Date.now();
     const list = await api.sites(true).catch(() => null);
-    if (list) this.sections = list.sections;
+    if (list) { this.sections = list.sections; this.shared = !!list.translator; }
     else this.#sitesAt = 0;
   }
 
@@ -126,7 +128,7 @@ class AppState {
   get canTranslate() {
     const s = this.settings;
     if (this.offline.installed && (s.engine === 'offline' || s.offlineBackup)) return true;
-    return (s.engine === 'gemini' && !!s.geminiKey.trim()) || (s.engine === 'compatible' && !!s.baseUrl.trim());
+    return (s.engine === 'gemini' && (this.shared || !!s.geminiKey.trim())) || (s.engine === 'compatible' && !!s.baseUrl.trim());
   }
 }
 

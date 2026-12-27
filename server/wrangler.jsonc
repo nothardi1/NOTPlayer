@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "notplayer-translate",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  // Numbers changed in the dashboard stay as they are at the next deploy.
+  "keep_vars": true,
+  // Google does not answer from every place where Cloudflare has computers.
+  "placement": { "mode": "targeted", "region": "gcp:us-central1" },
+  // Remembers finished films. Cloudflare creates it at the first deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "notplayer-films" }],
+  "vars": {
+    // Requests per day. One new film takes about 14, one that is remembered takes 1.
+    "PER_PERSON": "400",
+    "IN_TOTAL": "20000"
+  },
+  "observability": { "enabled": true }
+}

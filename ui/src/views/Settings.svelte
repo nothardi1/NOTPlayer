@@ -45,14 +45,14 @@
   <section>
     <h2>وەرگێڕان بۆ کوردی</h2>
     <div class="choices" role="radiogroup" aria-label="بزوێنەری وەرگێڕان">
-      <label><input type="radio" bind:group={s.engine} value="gemini" /><b>Gemini</b><span>ئۆنلاین، بە کلیلی خۆت. کلیلی خۆڕایی لە Google AI Studio دەست دەکەوێت.</span></label>
+      <label><input type="radio" bind:group={s.engine} value="gemini" />{#if app.shared}<b>خۆکار</b><span>ئامادەیە و پێویستت بە هیچ کلیلێک نییە.</span>{:else}<b>Gemini</b><span>ئۆنلاین، بە کلیلی خۆت. کلیلی خۆڕایی لە Google AI Studio دەست دەکەوێت.</span>{/if}</label>
       <label><input type="radio" bind:group={s.engine} value="compatible" /><b>خزمەتگوزارییەکی تر</b><span>هەر سێرڤەرێک کە API ـی شێوازی OpenAI هەبێت، یان مۆدێلێک لەسەر کۆمپیوتەرەکەت.</span></label>
       {#if app.offline.available}
         <label><input type="radio" bind:group={s.engine} value="offline" /><b>تەنها ئۆفلاین</b><span>بێ ئینتەرنێت لەسەر ئەم کۆمپیوتەرە. وەرگێڕانەکەی سادەترە.</span></label>
       {/if}
     </div>
     {#if s.engine === 'gemini'}
-      <label class="f"><span>کلیلی Gemini</span><input class="field" type="password" bind:value={s.geminiKey} dir="ltr" autocomplete="off" /></label>
+      <label class="f"><span>{app.shared ? 'کلیلی Gemini ـی خۆت (ئارەزوومەندانە)' : 'کلیلی Gemini'}</span><input class="field" type="password" bind:value={s.geminiKey} dir="ltr" autocomplete="off" /></label>
       <button class="btn" onclick={() => api.keyPage().catch((e) => app.fail(e))}><Icon name="open" size={18} /> وەرگرتنی کلیلی خۆڕایی</button>
       <label class="f"><span>وەرگێڕان</span><select class="field" bind:value={s.geminiModel}>
         <option value="">خێرا، بۆ کاتی سەیرکردن (پێشنیارکراو)</option>

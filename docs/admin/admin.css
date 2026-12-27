@@ -49,6 +49,14 @@ select.field { appearance: none; padding-inline-end: 2.6rem; background: var(--n
 main { padding: 1.4rem clamp(1rem, 3vw, 2.2rem) 6rem; display: grid; gap: 2.2rem; max-width: 1240px; margin-inline: auto; }
 .quick { padding: 1.2rem; border-radius: 20px; background: var(--card); display: grid; gap: 0.9rem; }
 .quick .row { display: grid; grid-template-columns: 1.6fr 1fr 1fr auto; gap: 0.7rem; align-items: end; }
+.quick .two { grid-template-columns: 1fr auto; }
+.quick .line { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.fine { color: var(--good); font-weight: 600; }
+.server { direction: ltr; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.todo { padding: 0; list-style: none; counter-reset: todo; display: grid; gap: 0.6rem; }
+.todo li { counter-increment: todo; display: flex; align-items: center; gap: 0.8rem; min-height: 46px; }
+.todo li::before { content: counter(todo); flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); font-weight: 700; }
+.todo span { flex: 1; min-width: 0; }
 .section { display: grid; gap: 0.85rem; }
 .section > header { display: flex; align-items: center; gap: 0.45rem; }
 .section h2 { flex: 1; min-width: 0; }
@@ -83,7 +91,10 @@ legend { padding: 0; margin-bottom: 0.35rem; color: var(--muted); font-size: 0.9
 .toast.bad { background: var(--bad); color: #24040a; }
 
 @media (max-width: 760px) {
-  .quick .row { grid-template-columns: 1fr; }
+  .quick .row, .quick .two { grid-template-columns: 1fr; }
+  .todo li { flex-wrap: wrap; }
+  .todo li span { flex-basis: calc(100% - 50px); }
+  .todo .btn { margin-inline-start: 42px; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 0.8rem; }
   .top { flex-wrap: wrap; }
   .top .state { flex-basis: 60%; }

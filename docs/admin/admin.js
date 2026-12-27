@@ -8,6 +8,9 @@ const API = `https://api.github.com/repos/${REPO}/`;
 const NEW_KEY = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
   name: 'NOTPlayer admin', description: 'Edits the list of sites in NOTPlayer', target_name: 'nothardi1', expires_in: '90', contents: 'write',
 });
+/** Opens Cloudflare's own setup with the folder `server` of this project. */
+const NEW_SERVER = 'https://deploy.workers.cloudflare.com/?url=' + encodeURIComponent(`https://github.com/${REPO}/tree/main/server`);
+const GOOGLE_KEY = 'https://aistudio.google.com/apikey';
 const LIMIT = { title: 60, about: 160, part: 40, parts: 12 };
 
 const root = document.getElementById('app');
@@ -127,7 +130,8 @@ function summary() {
   const [before, now] = [urls(JSON.parse(online.text)), urls(list)];
   const plus = [...now].filter(([u]) => !before.has(u)).map(([, t]) => t);
   const minus = [...before].filter(([u]) => !now.has(u)).map(([, t]) => t);
-  const parts = [plus.length && 'add ' + plus.join(', '), minus.length && 'remove ' + minus.join(', ')].filter(Boolean);
+  const server = JSON.parse(online.text).translator !== list.translator && (list.translator ? 'translate for everyone' : 'no shared translation');
+  const parts = [plus.length && 'add ' + plus.join(', '), minus.length && 'remove ' + minus.join(', '), server].filter(Boolean);
   return ('Sites: ' + (parts.join('; ') || 'edit')).slice(0, 200);
 }
 
@@ -207,9 +211,81 @@ function editor() {
     h('button', { type: 'button', className: 'btn main', id: 'save', onclick: save }, 'پاشەکەوتکردن'),
     h('button', { type: 'button', className: 'btn', id: 'undo', onclick: () => { list = JSON.parse(online.text); added = new Set(); editor(); } }, 'هەڵوەشاندنەوە'),
     button('چوونە دەرەوە', signOut));
-  root.replaceChildren(top, h('main', {}, quick(), list.sections.map(section),
+  root.replaceChildren(top, h('main', {}, quick(), translator(), list.sections.map(section),
     h('div', {}, button('+ بەشێکی نوێ', () => rename({ title: '', sites: [] }, true)))));
   status();
+}
+
+/** Where the app gets its translations. Set up once, for everyone. */
+function translator() {
+  const link = (text, href) => h('a', { className: 'btn', href, target: '_blank', rel: 'noopener noreferrer' }, text);
+  if (list.translator) {
+    const result = h('p', { className: 'hint', role: 'status' });
+    const test = button('تاقیکردنەوە', async () => {
+      test.disabled = true;
+      result.className = 'hint';
+      result.textContent = 'چاوەڕێ بکە…';
+      const answer = await sample(list.translator);
+      result.className = answer.ok ? 'fine' : 'problem';
+      result.textContent = answer.ok ? `کار دەکات: «${SAMPLE}» ← «${answer.text}»` : answer.text;
+      test.disabled = false;
+    });
+    return h('section', { className: 'quick' },
+      h('h2', {}, 'وەرگێڕانی خۆکار بۆ هەمووان'),
+      h('p', { className: 'hint' }, 'چالاکە. بەکارهێنەران پێویستیان بە هیچ کلیلێک نییە.'),
+      h('p', { className: 'server' }, hostOf(list.translator)), result,
+      h('div', { className: 'line' }, test, button('لابردن', async () => {
+        if (!(await ask('ئەگەر لایببەیت، هەر بەکارهێنەرێک دووبارە کلیلی خۆی پێویست دەبێت.', 'لابردن', 'هێشتنەوە'))) return;
+        delete list.translator;
+        editor();
+      }, 'btn bad')));
+  }
+  const url = field('ناونیشانی سێرڤەرەکە', { dir: 'ltr', placeholder: 'notplayer-translate.….workers.dev', inputMode: 'url', autocapitalize: 'none', spellcheck: false });
+  const problem = h('p', { className: 'problem', role: 'alert' });
+  const go = h('button', { className: 'btn main' }, 'تاقیکردنەوە و چالاککردن');
+  return h('section', { className: 'quick', id: 'translator' },
+    h('h2', {}, 'وەرگێڕانی خۆکار بۆ هەمووان'),
+    h('p', { className: 'hint' }, 'یەک جار ئەمە بکە، ئیتر هیچ بەکارهێنەرێک پێویستی بە کلیل نابێت.'),
+    h('ol', { className: 'todo' },
+      h('li', {}, h('span', {}, 'کلیلێکی Gemini دروست بکە و کۆپی بکە.'), link('کردنەوەی Google', GOOGLE_KEY)),
+      h('li', {}, h('span', {}, 'لە Cloudflare بەخۆڕایی هەژمارێک بکەرەوە، کلیلەکە لە ', h('bdi', {}, 'GEMINI_KEY'), ' دابنێ و ', h('bdi', {}, 'Deploy'), ' دابگرە.'), link('دروستکردنی سێرڤەر', NEW_SERVER)),
+      h('li', {}, h('span', {}, 'کە تەواو بوو، ناونیشانەکەی کۆپی بکە و لێرە دایبنێ. کۆتاییەکەی ', h('bdi', {}, 'workers.dev'), 'ـە.'))),
+    h('form', { className: 'row two', async onsubmit(e) {
+      e.preventDefault();
+      problem.textContent = '';
+      const u = address(url.input.value);
+      const at = u && new URL(u).origin.replace(/^http:/, 'https:');
+      if (!at || !at.endsWith('.workers.dev')) { problem.textContent = 'ناونیشانەکە دەبێت بە workers.dev کۆتایی بێت.'; return; }
+      go.disabled = true;
+      const answer = await sample(at);
+      go.disabled = false;
+      if (!answer.ok) { problem.textContent = answer.text; return; }
+      list.translator = at;
+      editor();
+      say(`کار دەکات: «${answer.text}». ئێستا «پاشەکەوتکردن» دابگرە.`);
+    } }, url.row, go), problem);
+}
+
+const SAMPLE = 'Where have you been?';
+/** Asks the server for one line, the way the app does. */
+async function sample(server) {
+  try {
+    const film = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const res = await fetch(server + '/translate', { method: 'POST', cache: 'no-store', referrerPolicy: 'no-referrer', body: JSON.stringify({ film, at: [0], lines: [SAMPLE], context: [] }) });
+    const body = await res.text();
+    if (!res.ok) {
+      let why = '';
+      try { why = JSON.parse(body).error.message; } catch {}
+      if (res.status === 501) return { ok: false, text: 'گووگڵ کلیلی سێرڤەرەکەی قبوڵ نەکرد. لە Cloudflare کلیلی GEMINI_KEY بگۆڕە. ' + why };
+      if (res.status === 429) return { ok: false, text: 'سێرڤەرەکە کار دەکات، بەڵام ئێستا قەرەباڵغە. دوای خولەکێک دووبارە هەوڵ بدەوە.' };
+      return { ok: false, text: `سێرڤەرەکە وەڵامێکی نەگونجاوی دایەوە (${res.status}). ${why}` };
+    }
+    const text = body.split('\n').filter((l) => l.startsWith('data:')).flatMap((l) => JSON.parse(l.slice(5)).candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+    const line = /\|(.+)/.exec(text)?.[1].trim();
+    return line ? { ok: true, text: line } : { ok: false, text: 'سێرڤەرەکە وەڵامی دایەوە، بەڵام وەرگێڕانی تێدا نەبوو.' };
+  } catch {
+    return { ok: false, text: 'سێرڤەرەکە نەدۆزرایەوە. ناونیشانەکە بپشکنە. ئەگەر تازە دروستت کردووە، خولەکێک چاوەڕێ بکە.' };
+  }
 }
 
 /** The most common job, always on top: address, name, section, done. */

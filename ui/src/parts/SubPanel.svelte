@@ -109,12 +109,12 @@
         <p class="count" aria-live="polite">{subs.waiting || (subs.working && !subs.translated ? 'وەرگێڕان دەستی پێکرد. یەکەم دێڕەکان لە ڕێگەدان…' : `${num(subs.translated)} لە ${num(total)} دێڕ کراوە بە کوردی`)}</p>
         {#if subs.working}
           <button class="btn wide" onclick={() => subs.stop()}>وەستاندنی وەرگێڕان</button>
-        {:else if subs.translated < total && !subs.badKey}
+        {:else if subs.translated < total && !subs.needsKey}
           <button class="btn main wide" onclick={() => subs.translate()}>{subs.translated ? 'تەواوکردنی وەرگێڕان' : 'وەرگێڕان بۆ کوردی'}</button>
         {/if}
         {#if subs.error}
           <div class="error" role="alert"><p>{subs.error}</p>{#if subs.detail}<small dir="ltr">{subs.detail}</small>{/if}</div>
-          {#if subs.badKey}<GeminiKey onready={start} />{/if}
+          {#if subs.needsKey}<GeminiKey onready={start} />{/if}
         {/if}
       {/if}
     </section>

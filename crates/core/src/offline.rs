@@ -5,7 +5,7 @@
 use crate::{
     http,
     subs::tidy_sorani,
-    translate::{OnLine, Translator},
+    translate::{Ask, OnLine, Translator},
     Error, Result,
 };
 use ort::{
@@ -292,7 +292,8 @@ fn wrap(s: &str) -> String {
 }
 
 impl Translator for Nllb {
-    fn translate(&self, lines: &[String], _context: &[String], tell: OnLine) -> Result<()> {
+    fn translate(&self, ask: &Ask, tell: OnLine) -> Result<()> {
+        let lines = ask.lines;
         let parts: Vec<Vec<Vec<String>>> = lines.iter().map(|l| split(l)).collect();
         let bare = |s: &str| s.trim_start_matches(['-', '–', ' ']).to_owned();
         let sentences: Vec<String> = parts.iter().flatten().flatten().map(|s| bare(s)).collect();
@@ -373,7 +374,7 @@ mod tests {
         let lines: Vec<String> =
             ["hello world", "one two three four five six", "- yes .\n- no", "♪ 12", "hello . one two"].map(Into::into).to_vec();
         let mut got = Vec::new();
-        m.translate(&lines, &[], &mut |_, t| {
+        m.translate(&Ask { film: "", at: &[], lines: &lines, context: &[] }, &mut |_, t| {
             got.push(t);
             true
         })

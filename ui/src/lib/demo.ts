@@ -50,7 +50,8 @@ export async function demo(cmd: string, args: Record<string, unknown>): Promise<
       const list = args.cues as Cue[];
       const fail = (code: string, detail: string) => send('translate', { job: mine, type: 'error', error: { code, detail } });
       // Before the answer to this very call, as happens in the app.
-      if (!settings.geminiKey) return fail('missingKey', '');
+      const shared = sessionStorage.getItem('demo-sites')?.includes('translator');
+      if (!settings.geminiKey && !shared) return fail('missingKey', '');
       if (settings.geminiKey === 'wrong') return fail('badKey', 'http status 400: API key not valid. Please pass a valid API key.');
       (async () => {
         await wait(400);

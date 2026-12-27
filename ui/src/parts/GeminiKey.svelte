@@ -16,7 +16,7 @@
 </script>
 
 <form class="setup" onsubmit={use}>
-  <b>بۆ وەرگێڕان کلیلێک پێویستە</b>
+  <b>{app.shared ? 'کلیلی خۆت بەکار بهێنە' : 'بۆ وەرگێڕان کلیلێک پێویستە'}</b>
   <p>گووگڵ کلیلی Gemini بەخۆڕایی دەدات. تەنها یەک جار پێویستە.</p>
   <button type="button" class="btn" onclick={() => api.keyPage().catch((e) => app.fail(e))}><Icon name="open" size={18} /> وەرگرتنی کلیلی خۆڕایی</button>
   <input class="field" type="password" bind:value={key} placeholder="کلیلەکە لێرە دابنێ" aria-label="کلیلی Gemini" dir="auto" autocomplete="off" />

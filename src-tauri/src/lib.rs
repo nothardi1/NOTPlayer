@@ -15,7 +15,7 @@ use notplayer_core::{
     shield::{self, Shield},
     sites,
     subs::{self, Cue},
-    translate::{self, OnLine, Online, Translator, GEMINI_MODELS},
+    translate::{self, Ask, OnLine, Online, Translator, GEMINI_MODELS},
     update,
 };
 use serde::{Deserialize, Serialize};
@@ -53,6 +53,12 @@ pub struct App {
     focus: AtomicUsize,
     /// Name of the hidden object `page.js` puts on each page. New every start.
     channel: String,
+}
+
+impl App {
+    fn sites_file(&self) -> PathBuf {
+        self.cache_dir.join("sites.json")
+    }
 }
 
 /// What the interface gets when something fails: a code it has a Kurdish
@@ -129,7 +135,7 @@ fn site_icon(app: State<App>, url: String) -> Option<String> {
 /// The home screen's sites: the copy on this device, or the current list.
 #[tauri::command(async)]
 fn sites_list(app: State<App>, fresh: bool) -> Reply<Option<sites::List>> {
-    let file = app.cache_dir.join("sites.json");
+    let file = app.sites_file();
     if fresh {
         return Ok(Some(sites::load(sites::LIST, &file)?));
     }
@@ -269,14 +275,21 @@ fn subs_download(app: State<App>, file_id: u64) -> Reply<Vec<Cue>> {
 
 // --------------------------------------------------------------- translation
 
-fn online_engines(s: &Settings) -> Vec<Online> {
+/// The viewer's own key goes first. Without one, the project's server does the work.
+fn online_engines(s: &Settings, shared: Option<String>) -> Vec<Online> {
     let gemini = |model: &str| Online::Gemini { key: s.gemini_key.clone(), model: model.into() };
     match s.engine.as_str() {
         "gemini" => {
             // A chosen model comes first; the others only step in for it.
             let chosen = Some(s.gemini_model.trim()).filter(|m| !m.is_empty());
             let others = GEMINI_MODELS.into_iter().filter(|m| Some(*m) != chosen);
-            chosen.into_iter().chain(others).map(gemini).collect()
+            let own = chosen.into_iter().chain(others).map(gemini).filter(|_| !s.gemini_key.trim().is_empty());
+            let mut all: Vec<_> = own.chain(shared.map(|address| Online::Shared { address })).collect();
+            if all.is_empty() {
+                // Answers that a key is missing.
+                all.push(gemini(GEMINI_MODELS[0]));
+            }
+            all
         }
         "compatible" => vec![Online::Compatible {
             base_url: s.base_url.clone(),
@@ -301,12 +314,12 @@ fn offline_engine(_: &AppHandle) -> notplayer_core::Result<Box<dyn Translator>> 
 /// Loads the offline model only at the moment it is really needed.
 struct LazyOffline(AppHandle, OnceLock<Result<Box<dyn Translator>, String>>);
 impl Translator for LazyOffline {
-    fn translate(&self, lines: &[String], context: &[String], done: OnLine) -> notplayer_core::Result<()> {
+    fn translate(&self, ask: &Ask, done: OnLine) -> notplayer_core::Result<()> {
         self.1
             .get_or_init(|| offline_engine(&self.0).map_err(|e| e.to_string()))
             .as_ref()
             .map_err(|e| notplayer_core::Error::Offline(e.clone()))?
-            .translate(lines, context, done)
+            .translate(ask, done)
     }
     fn family(&self) -> &'static str {
         "offline"
@@ -329,7 +342,8 @@ fn translate_start(handle: AppHandle, app: State<App>, job: u64, cues: Vec<Cue>,
     let cache = app.cache_dir.join("translations");
     std::thread::spawn(move || {
         let app = handle.state::<App>();
-        let online = online_engines(&settings);
+        let shared = sites::saved(&app.sites_file()).and_then(|l| l.translator);
+        let online = online_engines(&settings, shared);
         let offline = LazyOffline(handle.clone(), OnceLock::new());
         let mut engines: Vec<&dyn Translator> = online.iter().map(|o| o as &dyn Translator).collect();
         if engines.is_empty() || (settings.offline_backup && offline_ready(&app)) {

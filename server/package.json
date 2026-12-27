@@ -1,0 +1,27 @@
+{
+  "name": "notplayer-translate",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Translates subtitles for everyone who uses NOTPlayer, with one key that stays on this server",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "GEMINI_KEY": {
+        "description": "Your key from [Google AI Studio](https://aistudio.google.com/apikey). It stays secret on this server."
+      },
+      "PER_PERSON": {
+        "description": "How many requests one viewer may make per day. A new film takes about 14."
+      },
+      "IN_TOTAL": {
+        "description": "How many requests all viewers together may make per day."
+      }
+    }
+  }
+}
