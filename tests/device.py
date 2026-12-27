@@ -179,6 +179,7 @@ def shared():
     app = page('tauri.localhost', 60); print('     version:', call('app_info')['ok']['version'])
     check('no key is set', not call('settings_get')['ok'].get('geminiKey'))
     at = wait(lambda: call('sites_list', '{"fresh":true}')['ok'].get('translator'), 330, 10); check('the live list names a server', at, at)
+    app.js('location.reload()'); time.sleep(3); wait(lambda: app.js("!!document.querySelector('.home')")); time.sleep(4)  # As when it is started again.
     go('http://localhost:8931/index.html'); began = time.time()
     drawn = "(()=>{const h=[...document.documentElement.children].find(e=>e.tagName==='DIV');return !!h&&h.style.display==='flex'&&(h.innerText||h.shadowRoot?.textContent||'yes')})()"
     seen = wait(lambda: in_frame('player.html', drawn), 60, 0.2); check('Kurdish is drawn over the player', seen, app.js("document.querySelector('.error')?.innerText")); print('     after opening the page:', round(time.time() - began, 1), 's |', seen)
