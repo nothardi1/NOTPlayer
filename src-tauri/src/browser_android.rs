@@ -28,7 +28,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     // Not on the main thread: the plugin answers from there.
     let app = app.clone();
     std::thread::spawn(move || {
-        let _ = app.state::<AndroidBrowser<Wry>>().attach(script, move |event| {
+        let result = app.state::<AndroidBrowser<Wry>>().attach(script, move |event| {
             if event["type"] == "insets" {
                 *INSETS.lock().unwrap() = event.clone();
             }
@@ -39,6 +39,9 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             }
             send(&handle, "browser", event);
         });
+        if let Err(e) = result {
+            eprintln!("browser view: {e}");
+        }
     });
     Ok(())
 }

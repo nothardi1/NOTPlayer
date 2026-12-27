@@ -10,5 +10,5 @@ echo "process: $pid"
 adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid"
 python tests/device.py android
 code=$?
-adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|Tauri|notplayer|F libc" | tail -60
+adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|Tauri|notplayer|F libc" | grep -v s_gl | tail -70
 exit $code

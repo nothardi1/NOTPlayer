@@ -31,6 +31,7 @@ jobs:
         shell: pwsh
         run: |
           Start-Process -Wait (Get-ChildItem setup\*.exe).FullName -ArgumentList '/S'
+          Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 np.test"
           $dir = "$env:LOCALAPPDATA\NOTPlayer"
           Get-ChildItem $dir | Select-Object Name, Length | Out-String | Write-Host
           # The environment variable for this is ignored when running as administrator, as here.
@@ -79,7 +80,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_6
           disable-animations: true
