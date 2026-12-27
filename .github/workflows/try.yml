@@ -33,10 +33,12 @@ jobs:
           Start-Process -Wait (Get-ChildItem setup\*.exe).FullName -ArgumentList '/S'
           $dir = "$env:LOCALAPPDATA\NOTPlayer"
           Get-ChildItem $dir | Select-Object Name, Length | Out-String | Write-Host
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          # The environment variable for this is ignored when running as administrator, as here.
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'notplayer.exe' -Value '--remote-debugging-port=9222' -Force | Out-Null
           $app = Start-Process "$dir\notplayer.exe" -PassThru
           Start-Sleep 6
-          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 2 -ExpandProperty CommandLine | Write-Host
           python tests/device.py windows
           $code = $LASTEXITCODE
           if ($app.HasExited) { Write-Host "The app closed by itself with code $($app.ExitCode)"; exit 1 }
