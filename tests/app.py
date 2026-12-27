@@ -70,7 +70,7 @@ try:
         return False
     shot = lambda n: subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'x11grab', '-video_size', '1280x800', '-i', os.environ['DISPLAY'], '-frames:v', '1', f'/tmp/app-{n}.png'])
     # Lists: a film that plays is remembered with name, episode, picture and place, and can be found by searching.
-    s = call('settings_get')['ok']; call('settings_set', json.dumps({'settings': s | {'bookmarks': [{'title': 'Site', 'url': 'http://localhost:8931/'}]}})); wd('POST', f'/session/{sid}/refresh', {}); time.sleep(1.5); js = lambda c: run('return ' + c).get('ok')
+    already = call('library_get')['ok']['milliseconds']; s = call('settings_get')['ok']; call('settings_set', json.dumps({'settings': s | {'bookmarks': [{'title': 'Site', 'url': 'http://localhost:8931/'}]}})); wd('POST', f'/session/{sid}/refresh', {}); time.sleep(1.5); js = lambda c: run('return ' + c).get('ok')
     go('http://localhost:8931/night-train-s1e2.html'); began = time.time()
     check('a film page gets its two buttons', wait(lambda: js("[...document.querySelectorAll('.mark')].filter(b=>b.offsetParent).length") == 2, 25))
     js("void [...document.querySelectorAll('.mark')].filter(b=>b.offsetParent)[1].click()"); lib = lambda: call('library_get')['ok']
@@ -78,7 +78,7 @@ try:
     if plays:
         kept = wait(lambda: any(e['played'] for e in lib()['entries']), 45); time.sleep(4); js("void document.querySelector('.browser header .icon-btn').click()"); time.sleep(1.5); l = lib(); e = l['entries'][0] if l['entries'] else {}
         check('the episode is remembered', kept and (e['name'], e.get('season'), e.get('episode'), e['series']) == ('Night Train', 1, 2, True) and e['later'] and e['image'].endswith('/poster.png'), l)
-        gone = (time.time() - began) * 1000; check('and how long it was watched', 15000 <= l['milliseconds'] <= gone, (l['milliseconds'], gone)); print('     watched:', l['milliseconds'], 'ms of', round(gone), 'at', e.get('position'))
+        gone = (time.time() - began) * 1000; ran = l['milliseconds'] - already; check('and how long it was watched', 15000 <= ran <= gone, (ran, gone)); print('     watched:', ran, 'ms of', round(gone), 'at', e.get('position'))
         check('it is on top of the home screen, with its picture', wait(lambda: 'Night Train' in (js("document.querySelector('.last')?.innerText") or '') and js("!!document.querySelector('.last .poster img')"), 15), js("document.querySelector('.last')?.innerText")); shot('last')
     else: print('     this machine cannot play the test video; tests/device.py checks the rest'); js("void document.querySelector('.browser header .icon-btn').click()"); time.sleep(1.5)
     # Only the test site may really be searched from here, not everyone's websites.
