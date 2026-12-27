@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           pip download --no-deps --only-binary=:all: --platform win_amd64 --python-version 312 -d ort onnxruntime==1.29.0
-          unzip -j ort/*.whl onnxruntime/capi/onnxruntime.dll -d src-tauri
+          python -c "import glob, zipfile; open('src-tauri/onnxruntime.dll', 'wb').write(zipfile.ZipFile(glob.glob('ort/*.whl')[0]).read('onnxruntime/capi/onnxruntime.dll'))"
       - run: npx tauri build --features offline --config src-tauri/offline.conf.json
       - uses: actions/upload-artifact@v4
         with:
