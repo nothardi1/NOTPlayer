@@ -188,6 +188,14 @@ def real_sites():
               fonts:[...document.fonts].filter(f=>f.status==='error').map(f=>f.family).slice(0,5),video:document.querySelectorAll('video').length,frames:document.querySelectorAll('iframe').length,live:[...new Set([...document.links].map(a=>a.href).filter(h=>/live|stream|direct|بث/i.test(decodeURI(h))))].slice(0,5),text:document.body.innerText.length}})()""")
             print('SITE', name, json.dumps(r, ensure_ascii=False), '| blocked:', call('shield_status')['ok']['blocked'], flush=True); picture('site-' + name)
         except Exception as e: print('SITE', name, 'did not open:', str(e)[:200], flush=True)
+def real_search():
+    """How the search does on the built-in sites, with a word that any of them should know."""
+    global app
+    app = page('tauri.localhost', 60)
+    for s in (s for g in json.loads((site.parents[1] / 'ui/src/lib/built-in.json').read_text('utf-8'))['sections'] for s in g['sites']):
+        for words in ('love', 'ئەوین'):
+            began = time.time(); a = call('search_site', json.dumps({'url': s['url'], 'hint': s.get('search', ''), 'words': words})).get('ok') or {}
+            print('SEARCH', s['title'], '|', words, '|', round(time.time() - began, 1), 's |', len(a.get('found', [])), 'found |', a.get('page'), '|', [(f['name'][:40], bool(f['image'])) for f in a.get('found', [])[:3]], flush=True)
 def shared():
     """A new user without any key: the server named in the live list has to translate."""
     global app
@@ -222,7 +230,7 @@ def follow(before):
         app = page('tauri.localhost', 5); v = call('app_info')['ok']['version']; return v != before and v
     after = wait(newer, 150, 2); check('the app updated itself and opened again', after, f'{before} -> {after}'); print('     version:', before, '->', after)
     if after: time.sleep(2); check('and offers nothing more', not app.js("!!document.querySelector('.home aside')")); check('settings are kept', call('settings_get')['ok']['theme'] in ('dark', 'light')); picture('updated')
-try: {'sites': real_sites, 'update': update, 'replace': replace, 'shared': shared}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
+try: {'sites': real_sites, 'update': update, 'replace': replace, 'shared': shared, 'search': real_search}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
 except Exception as e:
     import traceback; traceback.print_exc(); check('test run finished', False, e)
     try: picture('error')
