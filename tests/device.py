@@ -197,7 +197,7 @@ def real_sites():
 def real_search():
     """How the search does on the built-in sites, with a word that any of them should know."""
     global app
-    app = page('tauri.localhost', 60)
+    app = page('tauri.localhost', 60); wait(lambda: app.js("!!document.querySelector('.home')"), 60)
     for s in (s for g in json.loads((site.parents[1] / 'ui/src/lib/built-in.json').read_text('utf-8'))['sections'] for s in g['sites']):
         for words in os.environ.get('SITES', '').split() or ('love', 'ئەوین'):
             began = time.time(); a = call('search_site', json.dumps({'url': s['url'], 'hint': s.get('search', ''), 'words': words, 'turn': int(time.time() * 1000)})).get('ok') or {}
