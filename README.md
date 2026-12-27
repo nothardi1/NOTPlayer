@@ -73,4 +73,4 @@ Tests: `cargo test -p notplayer-core`. The other checks are in `tests/`, each wi
 
 ## Licenses
 
-NOTPlayer's own code is MIT. The offline model is Meta's NLLB-200, licensed CC-BY-NC 4.0, so it may not be used in a paid app. Filter lists are downloaded from their projects and keep their own licenses.
+NOTPlayer's own code is MIT. The offline model is Meta's NLLB-200, licensed CC-BY-NC 4.0, so it may not be used in a paid app. Filter lists are downloaded from their projects and keep their own licenses. `data/ublock-resources.json` is made from [uBlock Origin](https://github.com/gorhill/uBlock) with `scripts/make-resources.mjs` and is under its license, GPL-3.0; the app downloads it like the lists.

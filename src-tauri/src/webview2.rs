@@ -3,7 +3,7 @@
 //! before a page starts, and following a page into full screen.
 
 use crate::{browser, App};
-use notplayer_core::shield::{host_of, Shield, Verdict};
+use notplayer_core::shield::{data_parts, host_of, Shield, Verdict};
 use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::Arc};
 use tauri::{AppHandle, Manager};
 use webview2_com::{
@@ -11,7 +11,10 @@ use webview2_com::{
     Microsoft::Web::WebView2::Win32::*,
     NavigationStartingEventHandler, WebResourceRequestedEventHandler,
 };
-use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
+use windows::{
+    core::{w, Interface, BOOL, HSTRING, PWSTR},
+    Win32::UI::Shell::SHCreateMemStream,
+};
 
 /// # Safety
 /// Must run on the thread that owns the web view.
@@ -44,11 +47,20 @@ pub unsafe fn install(
             let page = browser::page_url(&handle);
             let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
             args.ResourceContext(&mut context)?;
-            if filter.check(&url, &page, kind(context, &url, &page)) == Verdict::Block {
-                let blocked = env.CreateWebResourceResponse(None, 403, w!("Blocked"), w!(""))?;
-                args.SetResponse(&blocked)?;
-            }
-            Ok(())
+            let answer = match filter.check(&url, &page, kind(context, &url, &page)) {
+                Verdict::Allow => return Ok(()),
+                Verdict::Replace(data) => data_parts(&data).and_then(|(mime, body)| {
+                    let headers = format!("Content-Type: {mime}\nAccess-Control-Allow-Origin: *");
+                    let body = SHCreateMemStream(Some(&body))?;
+                    env.CreateWebResourceResponse(&body, 200, w!("OK"), &HSTRING::from(headers)).ok()
+                }),
+                Verdict::Block => None,
+            };
+            let answer = match answer {
+                Some(a) => a,
+                None => env.CreateWebResourceResponse(None, 403, w!("Blocked"), w!(""))?,
+            };
+            args.SetResponse(&answer)
         })),
         &mut token,
     )?;

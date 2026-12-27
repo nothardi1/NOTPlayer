@@ -23,6 +23,7 @@ class AppState {
     on('update', (p) => (this.update.progress = p.done / p.total));
     on('browser', (e) => {
       if (e.type === 'insets') this.#insets(e);
+      if (e.type === 'back' && this.view !== 'browser') this.#back();
       if (e.type === 'install') {
         this.update.phase = 'ready';
         if (e.result === 'conflict') this.say('ئەم وەشانە بە کلیلێکی تر واژۆ کراوە. ئەپە کۆنەکە بسڕەوە و نوێیەکە لە GitHub دابگرە.', true);
@@ -36,6 +37,14 @@ class AppState {
     const look = () => this.checkUpdate().catch(() => {});
     look();
     setInterval(look, 6 * 3600_000);
+  }
+
+  /** The phone's back button. The browser view handles it by itself. */
+  #back() {
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+    if (dialog) dialog.close();
+    else if (this.view !== 'home') this.view = 'home';
+    else api.nav('leave').catch(() => {});
   }
 
   #insets(i: Insets) {

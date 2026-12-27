@@ -1,41 +1,47 @@
 import type { Site } from './types';
 
+export type Lead = Site & { about: string; parts: Site[] };
+
 /**
- * Sites on the home screen: channels' own live pages and services run by a
- * known broadcaster or licence holder. Anything else is one address away in
- * the search field, and the star keeps it on the home screen.
+ * Films, series and shows on the home screen, all from services that own or
+ * license what they stream. Anything else is one address away: the search
+ * field opens it, and "add site" keeps it on the home screen.
  */
-export const live: Site[] = [
-  { title: 'ڕووداو', url: 'https://www.rudaw.net/sorani/live-tv' },
-  { title: 'کوردستان ٢٤', url: 'https://www.kurdistan24.net/ckb/live' },
-  { title: 'کوردسات', url: 'https://www.kurdsat.tv/ckb/watch-live' },
-  { title: 'کەناڵ ٨', url: 'https://www.channel8.com/kurdish/live' },
-  { title: 'ئاڤا', url: 'https://ava.news/livewatch' },
-  { title: 'کوردستان تیڤی', url: 'https://www.kurdistantv.net/ku/live' },
-  { title: 'وار', url: 'https://www.waarmedia.com/live-streaming' },
-];
-
-export const sport: Site[] = [
-  { title: 'عێراقیە وەرزش', url: 'https://imn.iq/ku/channels/iraqi-sports' },
-  { title: 'ئەلڕابیعە', url: 'https://alrabiaa.tv/live' },
-  { title: 'TOD (beIN)', url: 'https://www.tod.tv' },
-];
-
-export const kurdbin = {
-  title: 'کوردبین',
-  url: 'https://kurdbin.kurdsat.tv/',
-  about: 'فیلم، دراما و بەرنامەی کوردی لە کوردساتەوە، بەخۆڕایی.',
-  parts: [
-    { title: 'دراما', url: 'https://kurdbin.kurdsat.tv/2' },
-    { title: 'فیلمی کوردی', url: 'https://kurdbin.kurdsat.tv/5' },
-    { title: 'فیلمی بیانی', url: 'https://kurdbin.kurdsat.tv/9' },
-    { title: 'دۆکیومێنتاری', url: 'https://kurdbin.kurdsat.tv/6' },
-    { title: 'زنجیرەی مناڵان', url: 'https://kurdbin.kurdsat.tv/3' },
-    { title: 'کۆنسێرت', url: 'https://kurdbin.kurdsat.tv/7' },
-  ] satisfies Site[],
+export const kurdish: { leads: Lead[]; more: Site[] } = {
+  leads: [
+    {
+      title: 'کوردماکس',
+      url: 'https://www.kurdmax.tv/ku/series',
+      about: 'زنجیرەی دۆبلاژکراو بە کوردی.',
+      parts: [
+        { title: 'هەموو زنجیرەکان', url: 'https://www.kurdmax.tv/ku/series' },
+        { title: 'بەرنامەکان', url: 'https://www.kurdmax.tv/ku/programs' },
+      ],
+    },
+    {
+      title: 'کوردبین',
+      url: 'https://kurdbin.kurdsat.tv/',
+      about: 'فیلم، دراما و بەرنامەی کوردی، بەخۆڕایی.',
+      parts: [
+        { title: 'دراما', url: 'https://kurdbin.kurdsat.tv/2' },
+        { title: 'فیلمی کوردی', url: 'https://kurdbin.kurdsat.tv/5' },
+        { title: 'فیلمی بیانی', url: 'https://kurdbin.kurdsat.tv/9' },
+        { title: 'دۆکیومێنتاری', url: 'https://kurdbin.kurdsat.tv/6' },
+        { title: 'زنجیرەی مناڵان', url: 'https://kurdbin.kurdsat.tv/3' },
+      ],
+    },
+  ],
+  more: [
+    { title: 'وار', url: 'https://www.waarmedia.com/' },
+    { title: 'کوردسات', url: 'https://www.kurdsat.tv/ckb' },
+  ],
 };
 
-export const films: Site[] = [
+export const world: Site[] = [
+  { title: 'Plex', url: 'https://watch.plex.tv/' },
+  { title: 'Rakuten Viki', url: 'https://www.viki.com/' },
+  { title: 'Filmzie', url: 'https://filmzie.com/' },
+  { title: 'MBC Shahid', url: 'https://shahid.mbc.net/en' },
   { title: '1001', url: 'https://1001.tv' },
   { title: 'YouTube', url: 'https://www.youtube.com' },
   { title: 'Internet Archive', url: 'https://archive.org/details/feature_films' },

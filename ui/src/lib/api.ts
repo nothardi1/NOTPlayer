@@ -20,7 +20,7 @@ export const api = {
 
   open: (url: string, bounds: Bounds) => call<void>('browser_open', { url, bounds }),
   bounds: (bounds: Bounds) => call<void>('browser_bounds', { bounds }),
-  nav: (action: 'back' | 'forward' | 'reload' | 'stop') => call<void>('browser_nav', { action }),
+  nav: (action: 'back' | 'forward' | 'reload' | 'stop' | 'leave') => call<void>('browser_nav', { action }),
   close: () => call<void>('browser_close'),
   status: () => call<PageStatus | null>('browser_status'),
   track: (id: string) => call<Cue[]>('browser_track', { id }),

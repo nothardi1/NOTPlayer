@@ -5,7 +5,7 @@
   import Tile from '../parts/Tile.svelte';
   import Update from '../parts/Update.svelte';
   import { lookOf } from '../lib/icons.svelte';
-  import { films, hostOf, kurdbin, live, sport, toUrl } from '../lib/sites';
+  import { hostOf, kurdish, toUrl, world } from '../lib/sites';
   import { app } from '../lib/state.svelte';
 
   let query = $state('');
@@ -46,32 +46,32 @@
     <h2>ماڵپەڕەکانم</h2>
     <div class="tiles">
       {#each s.bookmarks as b (b.url)}<Tile site={b} onopen={open} onremove={() => remove(b.url)} />{/each}
-      <button class="add" onclick={() => adder.open()}><Icon name="plus" size={28} /><span>زیادکردنی ماڵپەڕ</span></button>
+      <button class={['add', { first: !s.bookmarks.length }]} onclick={() => adder.open()}>
+        <Icon name="plus" size={28} /><span>زیادکردنی ماڵپەڕ</span>
+        {#if !s.bookmarks.length}<small>ماڵپەڕێک کە حەزت لێیەتی لێرە دایبنێ.</small>{/if}
+      </button>
     </div>
   </section>
 
   <section>
-    <h2>فیلم و زنجیرە</h2>
+    <h2>فیلم و زنجیرەی کوردی</h2>
     <div class="tiles">
-      <article style:--tint={lookOf(kurdbin.url).tint}>
-        <button class="lead" onclick={() => open(kurdbin.url)}>
-          <SiteIcon url={kurdbin.url} name={kurdbin.title} size={64} />
-          <span><b>{kurdbin.title}</b><small>{kurdbin.about}</small></span>
-        </button>
-        <div class="parts">{#each kurdbin.parts as p (p.url)}<button onclick={() => open(p.url)}>{p.title}</button>{/each}</div>
-      </article>
-      {#each films as f (f.url)}<Tile site={f} onopen={open} />{/each}
+      {#each kurdish.leads as k (k.url)}
+        <article style:--tint={lookOf(k.url).tint}>
+          <button class="lead" onclick={() => open(k.url)}>
+            <SiteIcon url={k.url} name={k.title} size={64} />
+            <span><b>{k.title}</b><small>{k.about}</small></span>
+          </button>
+          <div class="parts">{#each k.parts as p (p.title)}<button onclick={() => open(p.url)}>{p.title}</button>{/each}</div>
+        </article>
+      {/each}
+      {#each kurdish.more as f (f.url)}<Tile site={f} onopen={open} />{/each}
     </div>
   </section>
 
   <section>
-    <h2>پەخشی ڕاستەوخۆ</h2>
-    <div class="tiles">{#each live as c (c.url)}<Tile site={c} live onopen={open} />{/each}</div>
-  </section>
-
-  <section>
-    <h2>وەرزش</h2>
-    <div class="tiles">{#each sport as c (c.url)}<Tile site={c} live={c.url.includes('live') || c.url.includes('channels')} onopen={open} />{/each}</div>
+    <h2>فیلم و زنجیرەی جیهانی</h2>
+    <div class="tiles">{#each world as f (f.url)}<Tile site={f} onopen={open} />{/each}</div>
   </section>
 
   {#if s.recent.length}
@@ -99,8 +99,10 @@
   form input::placeholder { color: var(--muted); opacity: 1; }
   form .btn { min-height: 48px; }
   h2 { margin-bottom: 0.85rem; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 1rem; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); grid-auto-flow: dense; gap: 1rem; }
   .add { min-height: 154px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 20px; border: 2px dashed var(--line); color: var(--muted); font-weight: 600; transition: color 0.15s, border-color 0.15s; }
+  .add.first { grid-column: 1 / -1; min-height: 72px; flex-direction: row; justify-content: flex-start; gap: 0.9rem; padding: 0.7rem 1.2rem; text-align: start; }
+  .add small { margin-inline-start: auto; font-weight: 400; font-size: 0.92rem; }
   .add:hover { color: var(--ink); border-color: var(--sun); }
   article { grid-column: span 2; display: flex; flex-direction: column; justify-content: space-between; gap: 0.9rem; padding: 1.1rem; border-radius: 20px; background: var(--card); background: linear-gradient(200deg, color-mix(in srgb, var(--tint) 52%, var(--card)), var(--card) 78%); }
   .lead { display: flex; align-items: center; gap: 1rem; text-align: start; }
@@ -126,5 +128,6 @@
     form input { font-size: 1rem; }
     .tiles { grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 0.8rem; }
     .add { min-height: 132px; }
+    .add small { display: none; }
   }
 </style>

@@ -112,6 +112,7 @@ def tests():
 
     go(ADS + '/ads.html'); ads = page('ads.html'); wait(lambda: ads.js("window.frameAd && ad!=='pending'"), 15)
     check('ads are blocked on the page', ads.js('ad') == 'blocked', ads.js('ad')); check('and inside frames from other sites', ads.js('window.frameAd') == 'blocked', ads.js('window.frameAd'))
+    check('blocked pictures leave no broken icon', ads.js("document.getElementById('adimg').naturalWidth") == 1)
     check('empty ad boxes are hidden', wait(lambda: ads.js("getComputedStyle(document.getElementById('div-gpt-ad-1')).display==='none'"), 8)); n = call('shield_status')['ok']['blocked']; check('blocked ads are counted', n >= 2, n)
     ads.js("void window.open('https://pop.example.org/win')")
     check('pop-ups are stopped and reported', wait(lambda: app.js("document.querySelector('.strip')?.innerText.includes('pop.example.org')"), 6), app.js("document.querySelector('.strip')?.innerText")); check('no extra window stays open', wait(lambda: not any('pop.example.org' in t['url'] for t in targets()), 6))
@@ -135,6 +136,14 @@ def tests():
             if app.js("!!document.querySelector('.home')"): break
             subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(1.5)
         check('the back button leads home', app.js("!!document.querySelector('.home')"))
+        app.js("document.querySelector('nav button:nth-child(4)').click()"); time.sleep(0.6); subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(1.5)
+        check('and home from the settings', app.js("!!document.querySelector('.home')"))
+        subprocess.run(['adb', 'shell', 'input', 'keyevent', '4']); time.sleep(3)
+        pid = lambda: subprocess.run(['adb', 'shell', 'pidof', 'com.notplayer.app'], capture_output=True, text=True).stdout.strip()
+        front = lambda: 'com.notplayer.app' in subprocess.run(['adb', 'shell', 'dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity"'], capture_output=True, text=True).stdout
+        was = pid(); check('back at home leaves the app without closing it', was and not front(), (was, front()))
+        subprocess.run(['adb', 'shell', 'am', 'start', '-W', '-n', 'com.notplayer.app/.MainActivity'], capture_output=True); time.sleep(2)
+        check('and it is still there afterwards', pid() == was and app.js("!!document.querySelector('.home')"), (was, pid()))
     else: app.js("document.querySelector('.browser header .icon-btn').click()"); time.sleep(1)
     check('leaving stops the page', not any('8931' in t['url'] or '8932' in t['url'] for t in targets()), [t['url'] for t in targets()])
     go(ADS + '/ads.html'); check('and it can be opened again', wait(lambda: page('ads.html').js('document.title') == 'ads', 10))

@@ -5,6 +5,9 @@ for p in 8931 8932 9100; do adb reverse tcp:$p tcp:$p; done
 adb logcat -c
 adb shell am start -W -n com.notplayer.app/.MainActivity
 sleep 8
+# Makes Android rebuild the window, as it does on phones after such a change.
+adb shell settings put system font_scale 1.15
+sleep 7
 pid="$(adb shell pidof com.notplayer.app)"
 echo "process: $pid"
 adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid"

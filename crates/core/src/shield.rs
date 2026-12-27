@@ -43,9 +43,11 @@ const LISTS: &[List] = &[
         trusted: false,
     },
 ];
-const RESOURCES_FILE: &str = "resources.json";
+/// uBlock Origin's page fixes and stand-in files, converted by
+/// `scripts/make-resources.mjs` before a new version.
+const RESOURCES_FILE: &str = "fixes.json";
 const RESOURCES_URL: &str =
-    "https://raw.githubusercontent.com/brave/adblock-resources/master/dist/resources.json";
+    "https://raw.githubusercontent.com/nothardi1/NOTPlayer/main/data/ublock-resources.json";
 
 /// Works before the first download, so the very first page is already covered.
 const STARTER: &str = include_str!("../data/starter-filters.txt");
@@ -53,10 +55,14 @@ const STARTER: &str = include_str!("../data/starter-filters.txt");
 const REFRESH_AFTER: Duration = Duration::from_secs(24 * 3600);
 const TRUSTED: PermissionMask = PermissionMask::from_bits(1);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+const EMPTY_IMAGE: &str = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Allow,
     Block,
+    /// Blocked, with a harmless stand-in (a base64 `data:` URL) to answer with.
+    Replace(String),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -132,11 +138,15 @@ impl Shield {
         let Ok(req) = Request::new(url, page_url, kind, "GET") else {
             return Verdict::Allow;
         };
-        if self.engine.read().unwrap().check_network_request(&req).should_block() {
-            self.blocked.fetch_add(1, Ordering::Relaxed);
-            Verdict::Block
-        } else {
-            Verdict::Allow
+        let res = self.engine.read().unwrap().check_network_request(&req);
+        if !res.should_block() {
+            return Verdict::Allow;
+        }
+        self.blocked.fetch_add(1, Ordering::Relaxed);
+        // An empty picture leaves no broken-image icon on the page.
+        match res.redirect.or_else(|| (kind == "image").then(|| EMPTY_IMAGE.into())) {
+            Some(data) => Verdict::Replace(data),
+            None => Verdict::Block,
         }
     }
 
@@ -146,8 +156,8 @@ impl Shield {
         if !self.active_for(page_url) {
             return Verdict::Allow;
         }
-        if self.check(url, page_url, "popup") == Verdict::Block
-            || self.check(url, page_url, "subdocument") == Verdict::Block
+        if self.check(url, page_url, "popup") != Verdict::Allow
+            || self.check(url, page_url, "subdocument") != Verdict::Allow
         {
             return Verdict::Block;
         }
@@ -176,7 +186,7 @@ impl Shield {
             "(()=>{{if(location.hostname!=={host})return;\
              const k='__np_'+{host};if(window[k])return;\
              Object.defineProperty(window,k,{{value:1}});\n\
-             {css}\ntry{{{script}\n}}catch(e){{}}}})();",
+             {css}\ntry{{const scriptletGlobals={{}};\n{script}\n}}catch(e){{}}}})();",
             host = js_string(&host),
             css = hide_script(&selectors),
             script = res.injected_script,
@@ -259,7 +269,7 @@ impl Shield {
                 if list.trusted {
                     opts.permissions = TRUSTED;
                 }
-                set.add_filter_list(text, opts);
+                set.add_filter_list(only_redirects(&text), opts);
                 any = true;
             }
         }
@@ -272,6 +282,26 @@ impl Shield {
         *self.engine.write().unwrap() = engine;
         self.full_rules.store(any, Ordering::Relaxed);
     }
+}
+
+/// `redirect-rule` only says what to answer *if* another rule blocks. The engine
+/// blocks by itself when such a rule is also `important`, which took the photos
+/// off news sites, so that word is dropped from those rules.
+fn only_redirects(list: &str) -> String {
+    let fix = |line: &str| match line.rsplit_once('$') {
+        Some((pattern, options)) if options.contains("redirect-rule=") => {
+            let kept: Vec<_> = options.split(',').filter(|o| *o != "important").collect();
+            format!("{pattern}${}", kept.join(","))
+        }
+        _ => line.to_owned(),
+    };
+    list.lines().map(fix).collect::<Vec<_>>().join("\n")
+}
+
+/// Splits a base64 `data:` URL into its type and content.
+pub fn data_parts(url: &str) -> Option<(&str, Vec<u8>)> {
+    let (mime, body) = url.strip_prefix("data:")?.split_once(";base64,")?;
+    Some((mime, base64::Engine::decode(&base64::engine::general_purpose::STANDARD, body).ok()?))
 }
 
 fn modified(path: &Path) -> Option<SystemTime> {
@@ -363,6 +393,20 @@ mod tests {
     }
 
     #[test]
+    fn redirect_rules_do_not_block_by_themselves() {
+        let list = "||news.example/images/$image,1p,redirect-rule=1x1.gif,important\n||ads.example^$important\n##.ad";
+        assert_eq!(only_redirects(list), "||news.example/images/$image,1p,redirect-rule=1x1.gif\n||ads.example^$important\n##.ad");
+        assert_eq!(only_redirects(&only_redirects(list)), only_redirects(list));
+    }
+
+    #[test]
+    fn blocked_pictures_become_empty_ones() {
+        let s = shield();
+        let v = s.check("https://securepubads.g.doubleclick.net/banner.gif", "https://movies.example/", "image");
+        assert!(matches!(v, Verdict::Replace(d) if data_parts(&d).unwrap().1.starts_with(b"GIF89a")));
+    }
+
+    #[test]
     fn strings_cannot_break_out_of_scripts() {
         assert_eq!(js_string("a\"</script>"), "\"a\\\"\\u003c/script>\"");
     }
@@ -371,7 +415,7 @@ mod tests {
     fn error_pages_are_not_saved_as_lists() {
         let html = format!("<!doctype html>{}", "x".repeat(9000));
         assert!(!looks_valid("easylist.txt", html.as_bytes()));
-        assert!(!looks_valid("resources.json", b"{}"));
+        assert!(!looks_valid("fixes.json", b"{}"));
     }
 
     /// Needs the network: `cargo test -- --ignored`
@@ -391,19 +435,15 @@ mod tests {
         println!("start from cache: {:?}", t.elapsed());
 
         let page = "https://movies.example/watch";
-        assert_eq!(again.check("https://www.googletagservices.com/tag/js/gpt.js", page, "script"), Verdict::Block);
+        // Answered with a stand-in, so pages that look for the ad code do not complain.
+        let ad = again.check("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", page, "script");
+        assert!(matches!(&ad, Verdict::Replace(d) if data_parts(d).is_some_and(|(m, b)| m.contains("javascript") && b.len() > 500)), "{ad:?}");
         assert_eq!(again.check("https://movies.example/app.js", page, "script"), Verdict::Allow);
-        // Official channels must keep working.
-        for ok in [
-            "https://www.rudaw.net/sorani/live-tv",
-            "https://imn.iq/ku/channels/iraqi-sports",
-            "https://www.kurdsat.tv/ckb/watch-live",
-        ] {
-            assert_eq!(again.check(ok, ok, "script"), Verdict::Allow, "{ok}");
-        }
+        let photo = "https://images.rudaw.net/images/asset/news/20261227195543_photo.jpg?width=1080";
+        assert_eq!(again.check(photo, "https://www.rudaw.net/sorani", "image"), Verdict::Allow);
         let yt = again.page_script("https://www.youtube.com/watch?v=x", "https://www.youtube.com/watch?v=x");
         println!("youtube page script: {} bytes", yt.len());
-        assert!(yt.contains("www.youtube.com"));
+        assert!(yt.contains("www.youtube.com") && yt.contains("function safeSelf"), "page fixes are missing");
 
         let t = std::time::Instant::now();
         for i in 0..10_000 {

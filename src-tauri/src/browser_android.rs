@@ -92,12 +92,18 @@ fn answer(env: &JNIEnv, s: String) -> jstring {
     env.new_string(s).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
+/// Null lets the request through, an empty text stops it, and a `data:` URL is
+/// what to answer instead.
 #[no_mangle]
-pub extern "system" fn Java_com_notplayer_browser_Shield_blocks(
+pub extern "system" fn Java_com_notplayer_browser_Shield_instead(
     mut env: JNIEnv, _: JClass, url: JString, page: JString, kind: JString,
-) -> jboolean {
+) -> jstring {
     let (url, page, kind) = (text(&mut env, &url), text(&mut env, &page), text(&mut env, &kind));
-    SHIELD.get().is_some_and(|s| s.check(&url, &page, &kind) == Verdict::Block) as jboolean
+    match SHIELD.get().map_or(Verdict::Allow, |s| s.check(&url, &page, &kind)) {
+        Verdict::Allow => std::ptr::null_mut(),
+        Verdict::Block => answer(&env, String::new()),
+        Verdict::Replace(data) => answer(&env, data),
+    }
 }
 
 #[no_mangle]
@@ -105,7 +111,7 @@ pub extern "system" fn Java_com_notplayer_browser_Shield_blocksPopup(
     mut env: JNIEnv, _: JClass, url: JString, page: JString,
 ) -> jboolean {
     let (url, page) = (text(&mut env, &url), text(&mut env, &page));
-    SHIELD.get().is_some_and(|s| s.check_popup(&url, &page) == Verdict::Block) as jboolean
+    SHIELD.get().is_some_and(|s| s.check_popup(&url, &page) != Verdict::Allow) as jboolean
 }
 
 #[no_mangle]

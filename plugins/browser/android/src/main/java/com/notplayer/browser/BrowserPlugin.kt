@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Message
 import android.provider.MediaStore
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -101,7 +102,13 @@ class InstallArgs {
 
 /** Shows web pages in a second WebView, below the toolbar that the main interface draws. */
 @TauriPlugin
-class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
+class BrowserPlugin(first: Activity) : Plugin(first) {
+    /**
+     * The window on screen. Android replaces it while the app keeps running, for
+     * example after a change of font size, and this plugin outlives the old one.
+     */
+    private var activity: Activity = first
+    private var light = false
     private var web: WebView? = null
     private var events: Channel? = null
     private var pageScript = ""
@@ -115,13 +122,15 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
     private var fullView: View? = null
     private var fullDone: WebChromeClient.CustomViewCallback? = null
 
-    private val back = object : OnBackPressedCallback(false) {
+    /** The interface decides what "back" means when there is no page to go back to. */
+    private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             val w = web
             when {
                 fullView != null -> leaveFullscreen()
                 w != null && w.canGoBack() -> w.goBack()
-                else -> send("back")
+                events != null -> send("back")
+                else -> activity.moveTaskToBack(true)
             }
         }
     }
@@ -134,8 +143,7 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
         pageScript = args.pageScript
         events = args.events
         activity.runOnUiThread {
-            (activity as AppCompatActivity).onBackPressedDispatcher.addCallback(activity, back)
-            activity.window.decorView.post { sendInsets() }
+            show(activity as AppCompatActivity)
             invoke.resolve()
         }
     }
@@ -147,7 +155,6 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
             val w = web ?: create()
             place(w, args.bounds)
             w.visibility = View.VISIBLE
-            back.isEnabled = true
             go(w, args.url)
             w.requestFocus()
             invoke.resolve()
@@ -172,6 +179,8 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
                 "back" -> if (w != null && w.canGoBack()) w.goBack()
                 "forward" -> if (w != null && w.canGoForward()) w.goForward()
                 "stop" -> w?.stopLoading()
+                // Keeps the app ready in the background, like other players.
+                "leave" -> activity.moveTaskToBack(true)
                 else -> w?.reload()
             }
             invoke.resolve()
@@ -181,7 +190,6 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun close(invoke: Invoke) {
         activity.runOnUiThread {
-            back.isEnabled = false
             leaveFullscreen()
             drop()
             invoke.resolve()
@@ -238,12 +246,17 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
     fun theme(invoke: Invoke) {
         val args = invoke.parseArgs(ThemeArgs::class.java)
         activity.runOnUiThread {
-            val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-            bars.isAppearanceLightStatusBars = args.light
-            bars.isAppearanceLightNavigationBars = args.light
-            if (Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = false
+            light = args.light
+            paintBars()
             invoke.resolve()
         }
+    }
+
+    private fun paintBars() {
+        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        bars.isAppearanceLightStatusBars = light
+        bars.isAppearanceLightNavigationBars = light
+        if (Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = false
     }
 
     @Command
@@ -308,11 +321,27 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     override fun onResume(activity: AppCompatActivity) {
+        if (this.activity !== activity) {
+            leaveFullscreen()
+            drop()
+            show(activity)
+        }
         web?.onResume()
     }
 
+    /** Starts using a window: its back button, its bars and their size. */
+    private fun show(window: AppCompatActivity) {
+        activity = window
+        back.remove()
+        window.onBackPressedDispatcher.addCallback(window, back)
+        paintBars()
+        window.window.decorView.post { sendInsets() }
+    }
+
     override fun onDestroy(activity: AppCompatActivity) {
-        installReceiver?.let { this.activity.unregisterReceiver(it) }
+        if (this.activity !== activity) return
+        leaveFullscreen()
+        installReceiver?.let { activity.unregisterReceiver(it) }
         installReceiver = null
         drop()
     }
@@ -409,7 +438,7 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
         val scheme = url.scheme
         // `intent:` and `market:` links try to push the user into other apps.
         if (scheme != "http" && scheme != "https") return true
-        if (Shield.blocks(url.toString(), page, "popup")) {
+        if (Shield.instead(url.toString(), page, "popup") != null) {
             send("popup", "url" to url.toString())
             return true
         }
@@ -430,7 +459,12 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
             val url = request.url.toString()
             val kind = kindOf(request)
             if (kind == "subdocument") activity.runOnUiThread { web?.let { addFixes(it, url) } }
-            if (!Shield.blocks(url, page, kind)) return null
+            val instead = Shield.instead(url, page, kind) ?: return null
+            if (instead.isNotEmpty()) {
+                val body = Base64.decode(instead.substringAfter(";base64,"), Base64.DEFAULT)
+                val open = mapOf("Access-Control-Allow-Origin" to "*")
+                return WebResourceResponse(instead.substringAfter("data:").substringBefore(";"), "utf-8", 200, "OK", open, ByteArrayInputStream(body))
+            }
             return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
         }
 

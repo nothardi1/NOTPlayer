@@ -103,7 +103,7 @@ fn build(app: &AppHandle) -> WebviewBuilder<tauri::Wry> {
                 return false;
             }
             let page = nav_view.lock().unwrap().page.clone();
-            if !page.is_empty() && shield.check(url.as_str(), &page, "popup") == Verdict::Block {
+            if !page.is_empty() && shield.check(url.as_str(), &page, "popup") != Verdict::Allow {
                 send(&nav_app, "browser", json!({ "type": "popup", "url": url.as_str() }));
                 return false;
             }
@@ -112,7 +112,7 @@ fn build(app: &AppHandle) -> WebviewBuilder<tauri::Wry> {
         })
         .on_new_window(move |url, _| {
             let page = win_view.lock().unwrap().page.clone();
-            if shield2.check_popup(url.as_str(), &page) == Verdict::Block {
+            if shield2.check_popup(url.as_str(), &page) != Verdict::Allow {
                 send(&win_app, "browser", json!({ "type": "popup", "url": url.as_str() }));
             } else {
                 // Same-site windows open in place: there are no tabs to lose.
