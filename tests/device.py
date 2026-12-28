@@ -217,11 +217,12 @@ def photo():
     app = page('tauri.localhost', 60); js = lambda c: app.js(c)
     from PIL import Image
     Image.new('RGB', (900, 1200), '#cc2222').save('/tmp/face-test.jpg'); adb('push', '/tmp/face-test.jpg', '/sdcard/Download/face-test.jpg'); adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Download/face-test.jpg'); time.sleep(2)
-    js("void (()=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const f=i.files[0];window.faceFile=f?[f.name,f.type,f.size].join(' '):'no file';try{const m=new Image();m.src=URL.createObjectURL(f);await m.decode();window.gotFace=m.naturalWidth+'x'+m.naturalHeight}catch(e){window.faceFile+=' '+e}};window.faceInput=i;i.click()})()"); time.sleep(4); picture('picker')
+    js("void (()=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const f=i.files[0];window.faceFile=f?[f.name,f.type,f.size].join(' '):'no file';try{const m=new Image();m.src=URL.createObjectURL(f);await m.decode();window.gotFace=m.naturalWidth+'x'+m.naturalHeight}catch(e){window.faceFile+=' '+e;const say=(n,p)=>p.then(r=>window.faceFile+=' | '+n+' ok '+(r.byteLength||r.width||r),e=>window.faceFile+=' | '+n+' '+e);window.faceFile+=' | '+f.lastModified;await say('buffer',new Response(f).arrayBuffer());await say('reader',new Promise((a,b)=>{const r=new FileReader();r.onload=()=>a(r.result.length);r.onerror=()=>b(r.error);r.readAsDataURL(f)}));await say('bitmap',createImageBitmap(f));await new Promise(r=>setTimeout(r,2500));await say('later',new Response(f).arrayBuffer())}};window.faceInput=i;i.click()})()"); time.sleep(4); picture('picker')
     for _ in range(3):
         if js("window.gotFace"): break
         if not tap('face-test.jpg…', 'Photo taken…', seconds=6): tap('Show roots', seconds=4); tap('Downloads', seconds=6)
-    check('a photo can be picked', wait(lambda: js("window.gotFace") == '900x1200', 8), js("JSON.stringify([window.gotFace, window.faceFile, !!window.faceInput, window.faceInput&&faceInput.files.length])"))
+        else: picture('tapped'); print('     now:', [t[0] for t in seen()][:12])
+    time.sleep(5); check('a photo can be picked', wait(lambda: js("window.gotFace") == '900x1200', 8), js("JSON.stringify([window.gotFace, window.faceFile, !!window.faceInput, window.faceInput&&faceInput.files.length])"))
 def real_sites():
     """Opens real pages and reports pictures and icon fonts that did not load."""
     global app

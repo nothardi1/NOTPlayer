@@ -14,5 +14,5 @@ echo "process: $pid"
 adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid"
 python tests/device.py android $1
 code=$?
-adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|Tauri|notplayer|F libc" | grep -v s_gl | tail -70
+adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|Tauri|notplayer|F libc" | grep -v s_gl | tail -70; adb logcat -d | grep -iE "ContentUri|FileNotFound|SecurityException|content_uri|Permission Denial" | tail -15
 exit $code
