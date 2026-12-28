@@ -220,7 +220,7 @@ def photo():
     js("void (()=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const f=i.files[0];window.faceFile=f?[f.name,f.type,f.size].join(' '):'no file';try{const m=new Image();m.src=URL.createObjectURL(f);await m.decode();window.gotFace=m.naturalWidth+'x'+m.naturalHeight}catch(e){window.faceFile+=' '+e}};window.faceInput=i;i.click()})()"); time.sleep(4); picture('picker')
     for _ in range(3):
         if js("window.gotFace"): break
-        if not tap('face-test.jpg', 'Photo taken…', seconds=6): tap('Show roots', seconds=4); tap('Downloads', seconds=6)
+        if not tap('face-test.jpg…', 'Photo taken…', seconds=6): tap('Show roots', seconds=4); tap('Downloads', seconds=6)
     check('a photo can be picked', wait(lambda: js("window.gotFace") == '900x1200', 8), js("JSON.stringify([window.gotFace, window.faceFile, !!window.faceInput, window.faceInput&&faceInput.files.length])"))
 def real_sites():
     """Opens real pages and reports pictures and icon fonts that did not load."""
