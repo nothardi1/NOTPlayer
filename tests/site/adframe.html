@@ -1,5 +1,5 @@
 <!doctype html><script>window.ad='pending'</script>
-<script>const loaded=()=>setTimeout(()=>ad=window.googletag?.getVersion?.()?'loaded':'blocked',2500)</script>
+<script>const loaded=()=>setTimeout(()=>ad=window.googletag&&googletag.getVersion&&googletag.getVersion()?'loaded':'blocked',2500)</script>
 <script src="https://securepubads.g.doubleclick.net/tag/js/gpt.js" onload="loaded()" onerror="ad='blocked'"></script>
 <div id="div-gpt-ad-1" style="height:90px">ad box</div>
 <script>setInterval(()=>ad!=="pending"&&parent.postMessage({frameAd:ad},"*"),300)</script>

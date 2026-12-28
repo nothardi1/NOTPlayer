@@ -42,7 +42,7 @@
 
 <div class="list scroll">
   <header>
-    <div><h1>لیستەکەم</h1><p><Icon name="clock" size={18} /> کۆی کاتی سەیرکردن: <b>{span(library.milliseconds)}</b></p></div>
+    <div><h1>لیستەکەم</h1><p><Icon name="clock" size={18} /> <bdi dir="rtl">کۆی کاتی سەیرکردن:</bdi> <b>{span(library.milliseconds)}</b></p></div>
     {#if library.account}
       <div class="who"><Icon name="user" /><b dir="auto">{library.account}</b><button class="btn" onclick={leave} disabled={leaving}>چوونە دەرەوە</button></div>
     {:else if app.shared}
@@ -52,7 +52,7 @@
 
   <div class="tabs" role="tablist" aria-label="لیستەکان">
     {#each tabs as t (t.id)}
-      <button role="tab" aria-selected={which === t.id} onclick={() => (which = t.id)}><Icon name={t.icon} size={19} /> {t.label} <span>{num(t.films.length)}</span></button>
+      <button role="tab" aria-selected={which === t.id} onclick={() => (which = t.id)}><Icon name={t.icon} size={19} /> <bdi dir="rtl">{t.label}</bdi> <span>{num(t.films.length)}</span></button>
     {/each}
   </div>
 

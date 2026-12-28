@@ -2186,7 +2186,7 @@ dependencies = [
 
 [[package]]
 name = "notplayer"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "jni",
  "notplayer-core",
@@ -2202,7 +2202,7 @@ dependencies = [
 
 [[package]]
 name = "notplayer-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "adblock",
  "base64 0.22.1",
@@ -3653,7 +3653,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-npbrowser"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde",
  "serde_json",

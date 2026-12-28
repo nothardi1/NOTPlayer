@@ -29,6 +29,18 @@ for port, h in ((8931, functools.partial(Quiet, directory=str(site))), (8932, fu
     threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0', port), h).serve_forever, daemon=True).start()
 
 # --------------------------------------------------------------- debugging port
+# Old web engines do not know `?.` and other newer things used in this file, so
+# they get what the interface's build tools make of it.
+old_engine, converter = False, None
+def plainer(code):
+    global converter
+    if not converter:
+        tools = (site.parents[1] / 'ui/node_modules/rolldown/dist/utils-index.mjs').resolve().as_uri()
+        converter = subprocess.Popen(['node', '--input-type=module', '-e', f'''import {{transformSync}} from '{tools}'; import {{createInterface}} from 'readline';
+            for await (const l of createInterface({{input: process.stdin}})) console.log(JSON.stringify(transformSync('a.js', JSON.parse(l), {{target: 'chrome70', sourceType: 'script'}}).code))'''],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8')
+    converter.stdin.write(json.dumps(code) + '\n'); converter.stdin.flush()
+    return json.loads(converter.stdout.readline())
 class Page:
     def __init__(self, t):
         self.info, self.n = t, 0
@@ -43,7 +55,7 @@ class Page:
                 return m['result']
     def js(self, code, context=None):
         extra = {'contextId': context} if context else {}
-        r = self.send('Runtime.evaluate', expression=code, awaitPromise=True, returnByValue=True, userGesture=True, **extra)
+        r = self.send('Runtime.evaluate', expression=plainer(code) if old_engine else code, awaitPromise=True, returnByValue=True, userGesture=True, **extra)
         if 'exceptionDetails' in r: raise RuntimeError(json.dumps(r['exceptionDetails'])[:400])
         return r['result'].get('value')
 
@@ -92,10 +104,10 @@ call = lambda cmd, args='{}': app.js(f"window.__TAURI_INTERNALS__.invoke({json.d
 def go(url):
     app.js("document.querySelector('.browser header .icon-btn')?.click()"); time.sleep(0.8)
     app.js(f"""(async()=>{{const i=document.querySelector('form[role=search] input');i.value={json.dumps(url)};i.dispatchEvent(new Event('input',{{bubbles:true}}));
-        await new Promise(r=>setTimeout(r,80));document.querySelector('form[role=search]').requestSubmit()}})()""")
+        await new Promise(r=>setTimeout(r,80));document.querySelector('form[role=search] [type=submit],form[role=search] .btn').click()}})()""")
 def tests():
-    global app
-    app = page('tauri.localhost', 60)
+    global app, old_engine
+    app = page('tauri.localhost', 60); old_engine = int(re.search(r'Chrome/(\d+)', app.js('navigator.userAgent'))[1]) < 95
     check('interface loads', wait(lambda: app.js("document.querySelectorAll('.home .tile, .home article').length > 0")))
     print('     engine:', app.js('navigator.userAgent')); print('     window:', app.js('[innerWidth,innerHeight,devicePixelRatio].join(" x ")'), '| bars:', app.js("getComputedStyle(document.documentElement).getPropertyValue('--safe-top')"))
     info = call('app_info'); check('commands answer', info.get('ok', {}).get('platform') == system, info); print('     info:', info)

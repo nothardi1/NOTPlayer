@@ -1,8 +1,9 @@
 // Runs in a hidden page while the app searches a site. It looks around like a
 // person would: where can one search here, and has something been found?
+// Without `?.` and `??`, which old phones do not know.
 const CH = '__NP_READER__';
 if (!window[CH]) {
-  const plain = (s) => String(s ?? '').toLowerCase().replace(/ك/g, 'ک').replace(/[يى]/g, 'ی').replace(/[\u200b-\u200f\u064b-\u0652'’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const plain = (s) => String(s == null ? '' : s).toLowerCase().replace(/ك/g, 'ک').replace(/[يى]/g, 'ی').replace(/[\u200b-\u200f\u064b-\u0652'’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const SEARCH = /search|query|keyword|find|گەڕان|بگەڕ|بحث|ابحث|جستجو|lêger|\bara\b/i;
   const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 8 && getComputedStyle(e).visibility !== 'hidden'; };
   const about = (e) => [e.type, e.name, e.id, e.placeholder, e.title, e.getAttribute('aria-label'), e.getAttribute('class'), e.getAttribute('role')].join(' ');
@@ -28,9 +29,10 @@ if (!window[CH]) {
       for (const a of all('a[href]')) {
         links++;
         if (hits > 40) continue;
-        let path = String(a.pathname ?? '');
+        let path = String(a.pathname || '');
         try { path = decodeURIComponent(path); } catch {}
-        const t = plain([a.textContent.slice(0, 400), a.title, a.getAttribute('aria-label'), a.querySelector('img')?.alt, path].join(' '));
+        const img = a.querySelector('img');
+        const t = plain([a.textContent.slice(0, 400), a.title, a.getAttribute('aria-label'), img && img.alt, path].join(' '));
         if (w.filter((x) => t.includes(x)).length >= need) hits++;
       }
       return { url: location.href, ready: document.readyState === 'complete', links, hits };
@@ -52,7 +54,7 @@ if (!window[CH]) {
         for (const a of n.attributes) if (KEEP.test(a.name) && a.value.length < 2000) head += ` ${a.name}="${safe(a.value)}"`;
         size += head.length;
         if (/^(img|input|meta|link|br|source|hr)$/.test(tag)) return head + '>';
-        return `${head}>${[...(n.shadowRoot?.childNodes ?? []), ...n.childNodes].map(write).join('')}</${tag}>`;
+        return `${head}>${[...(n.shadowRoot ? n.shadowRoot.childNodes : []), ...n.childNodes].map(write).join('')}</${tag}>`;
       };
       return write(document.documentElement);
     },

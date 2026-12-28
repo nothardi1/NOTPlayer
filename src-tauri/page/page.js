@@ -196,7 +196,7 @@
     current = null;
     clearOwnTrack();
     if (cues.length && !timer) timer = setInterval(draw, 100);
-    if (!cues.length) { clearInterval(timer); timer = 0; host?.remove(); }
+    if (!cues.length) { clearInterval(timer); timer = 0; if (host) host.remove(); }
     else draw();
   }
 
@@ -286,17 +286,19 @@
 
   // -------------------------------------------- which film is this page about?
   const start = location.href.split('#')[0];
-  const cut = (s, n = 300) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  // No `?.` or `??` in this file: old phones do not know them.
+  const cut = (s, n = 300) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
   function items() {
     const out = [];
     const number = (v) => { const n = parseInt(v, 10); return n >= 0 && n < 1e5 ? n : null; };
     const walk = (o, depth) => {
       if (!o || typeof o !== 'object' || depth > 4 || out.length > 20) return;
       if (Array.isArray(o)) return o.forEach((x) => walk(x, depth + 1));
-      const kind = [].concat(o['@type'] ?? []).join(' ');
+      const kind = [].concat(o['@type'] || []).join(' ');
       if (/Movie|TVSeries|TVSeason|Episode/.test(kind)) {
-        const image = [].concat(o.image ?? [])[0];
-        out.push({ kind: cut(kind, 60), name: cut(o.name), image: cut(image?.url ?? image, 1500), series: cut(o.partOfSeries?.name), season: number(o.partOfSeason?.seasonNumber ?? o.seasonNumber), episode: number(o.episodeNumber) });
+        const image = [].concat(o.image || [])[0];
+        const [series, season] = [o.partOfSeries || {}, o.partOfSeason || {}];
+        out.push({ kind: cut(kind, 60), name: cut(o.name), image: cut((image && image.url) || image, 1500), series: cut(series.name), season: number(season.seasonNumber == null ? o.seasonNumber : season.seasonNumber), episode: number(o.episodeNumber) });
       }
       for (const k of ['@graph', 'mainEntity', 'itemReviewed']) walk(o[k], depth + 1);
     };
@@ -318,12 +320,14 @@
   function about() {
     const meta = {};
     for (const m of document.querySelectorAll('meta[property^="og:"],meta[name^="og:"],meta[name^="twitter:"],meta[property^="twitter:"]')) {
-      meta[(m.getAttribute('property') || m.name).toLowerCase()] ??= cut(m.content, 1500);
+      const k = (m.getAttribute('property') || m.name).toLowerCase();
+      if (!(k in meta)) meta[k] = cut(m.content, 1500);
     }
     const title = cut(document.title);
+    const heading = document.querySelector('h1');
     // A page that goes on to another film without loading often forgets to change what it says about itself.
     const old = location.href.split('#')[0] !== start && !(meta['og:title'] && title.includes(meta['og:title']));
-    return { url: location.href, title, heading: cut(document.querySelector('h1')?.textContent), meta: old ? {} : meta, items: old ? [] : items(), poster: video?.poster ?? '', picture: picture() };
+    return { url: location.href, title, heading: cut(heading && heading.textContent), meta: old ? {} : meta, items: old ? [] : items(), poster: (video && video.poster) || '', picture: picture() };
   }
 
   // -------------------------------------------------- questions from the app

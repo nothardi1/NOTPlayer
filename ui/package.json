@@ -1,7 +1,7 @@
 {
   "name": "notplayer-ui",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,6 +11,8 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tsconfig/svelte": "^5.0.9",
+    "lightningcss": "^1.33.0",
+    "postcss": "^8.5.35",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "typescript": "^5.9.3",

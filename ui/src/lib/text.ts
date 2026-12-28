@@ -2,7 +2,9 @@
  * Numbers use 0-9, kept left to right. Many Kurdish fonts, Rabar_021 included,
  * draw the zero of ٠١٢ as a small dot that is hard to read in times and counts.
  */
-export const num = (n: number | string) => '\u2066' + n + '\u2069';
+// Engines before Chromium 80 turn the second number of a line around in the newer marks.
+const MARKS = document.documentElement.classList.contains('old') ? '\u202a\u202c' : '\u2066\u2069';
+export const num = (n: number | string) => MARKS.charAt(0) + n + MARKS.charAt(1);
 
 export function clock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));

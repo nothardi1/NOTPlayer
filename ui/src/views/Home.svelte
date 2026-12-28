@@ -45,7 +45,7 @@
       <input bind:value={query} placeholder="ناوی فیلم، زنجیرە یان ماڵپەڕ" aria-label="ناوی فیلم، زنجیرە یان ناونیشانی ماڵپەڕ" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" dir="auto" />
       <button class="btn main" disabled={!query.trim()}>{isAddress(query) ? 'بکەرەوە' : 'بگەڕێ'}</button>
     </form>
-    {#if library.milliseconds >= 60_000}<p class="total"><Icon name="clock" size={18} /> کۆی کاتی سەیرکردنت: <b>{span(library.milliseconds)}</b></p>{/if}
+    {#if library.milliseconds >= 60_000}<p class="total"><Icon name="clock" size={18} /> <bdi dir="rtl">کۆی کاتی سەیرکردنت:</bdi> <b>{span(library.milliseconds)}</b></p>{/if}
     </div>
     {#if library.last}<Last film={library.last} />{/if}
   </header>

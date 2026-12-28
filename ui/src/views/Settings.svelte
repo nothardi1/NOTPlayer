@@ -45,10 +45,10 @@
   <section>
     <h2>وەرگێڕان بۆ کوردی</h2>
     <div class="choices" role="radiogroup" aria-label="بزوێنەری وەرگێڕان">
-      <label><input type="radio" bind:group={s.engine} value="gemini" />{#if app.shared}<b>خۆکار</b><span>ئامادەیە و پێویستت بە هیچ کلیلێک نییە.</span>{:else}<b>Gemini</b><span>ئۆنلاین، بە کلیلی خۆت. کلیلی خۆڕایی لە Google AI Studio دەست دەکەوێت.</span>{/if}</label>
-      <label><input type="radio" bind:group={s.engine} value="compatible" /><b>خزمەتگوزارییەکی تر</b><span>هەر سێرڤەرێک کە API ـی شێوازی OpenAI هەبێت، یان مۆدێلێک لەسەر کۆمپیوتەرەکەت.</span></label>
+      <label class={{ on: s.engine === 'gemini' }}><input type="radio" bind:group={s.engine} value="gemini" />{#if app.shared}<b>خۆکار</b><span>ئامادەیە و پێویستت بە هیچ کلیلێک نییە.</span>{:else}<b>Gemini</b><span>ئۆنلاین، بە کلیلی خۆت. کلیلی خۆڕایی لە Google AI Studio دەست دەکەوێت.</span>{/if}</label>
+      <label class={{ on: s.engine === 'compatible' }}><input type="radio" bind:group={s.engine} value="compatible" /><b>خزمەتگوزارییەکی تر</b><span>هەر سێرڤەرێک کە API ـی شێوازی OpenAI هەبێت، یان مۆدێلێک لەسەر کۆمپیوتەرەکەت.</span></label>
       {#if app.offline.available}
-        <label><input type="radio" bind:group={s.engine} value="offline" /><b>تەنها ئۆفلاین</b><span>بێ ئینتەرنێت لەسەر ئەم کۆمپیوتەرە. وەرگێڕانەکەی سادەترە.</span></label>
+        <label class={{ on: s.engine === 'offline' }}><input type="radio" bind:group={s.engine} value="offline" /><b>تەنها ئۆفلاین</b><span>بێ ئینتەرنێت لەسەر ئەم کۆمپیوتەرە. وەرگێڕانەکەی سادەترە.</span></label>
       {/if}
     </div>
     {#if s.engine === 'gemini'}
@@ -119,7 +119,7 @@
   section > .btn { align-self: flex-start; }
   .choices { display: grid; gap: 0.6rem; }
   .choices label { display: grid; grid-template-columns: auto 1fr; column-gap: 0.8rem; padding: 0.8rem 1rem; border-radius: 14px; border: 1.5px solid var(--line); cursor: pointer; }
-  .choices label:has(:checked) { border-color: var(--sun); background: var(--card-2); }
+  .choices label.on { border-color: var(--sun); background: var(--card-2); }
   .choices input { grid-row: span 2; margin-top: 0.45rem; width: 18px; height: 18px; }
   .choices span, .note { color: var(--muted); font-size: 0.95rem; }
   .f { display: grid; gap: 0.25rem; }

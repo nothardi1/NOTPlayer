@@ -54,7 +54,7 @@ body {
   user-select: none;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { background: none; border: 0; cursor: pointer; padding: 0; }
+button { background: none; border: 0; cursor: pointer; padding: 0; align-items: normal; }
 button:disabled { cursor: default; opacity: 0.45; }
 :focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
 h1 { font-size: 1.9rem; font-weight: 700; line-height: 1.35; }

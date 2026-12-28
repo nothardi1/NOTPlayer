@@ -48,6 +48,8 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Collections
 
 @InvokeArg
@@ -129,6 +131,8 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
 
     /** Address of the page being shown. Read from network threads too. */
     @Volatile private var page = ""
+    /** How the web view introduces itself. */
+    @Volatile private var agent = ""
 
     /** Sites whose fixes are already registered in this WebView. */
     private val fixed: MutableSet<String> = Collections.synchronizedSet(HashSet())
@@ -534,10 +538,13 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         w.loadUrl(url)
     }
 
+    /** Whether scripts can be set to run at the start of every frame. Old phones cannot do that. */
+    private val early by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }
+
     /** Adds the filter lists' fixes for a site before its page starts. UI thread only. */
     private fun addFixes(w: WebView, url: String) {
         val host = Uri.parse(url).host ?: return
-        if (fixed.contains(host) || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        if (fixed.contains(host) || !early) return
         val script = Shield.pageScript(url, page)
         if (script.isNotEmpty() && fixed.add(host)) {
             WebViewCompat.addDocumentStartJavaScript(w, script, setOf("*"))
@@ -565,9 +572,8 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         }
         // Players embedded from another site keep their session in cookies.
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(w, pageScript, setOf("*"))
-        }
+        if (early) WebViewCompat.addDocumentStartJavaScript(w, pageScript, setOf("*"))
+        agent = w.settings.userAgentString
         w.webViewClient = Client()
         w.webChromeClient = Chrome()
         activity.findViewById<ViewGroup>(android.R.id.content).addView(w)
@@ -601,15 +607,17 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
             val url = request.url.toString()
             val kind = kindOf(request)
             if (kind == "subdocument") activity.runOnUiThread { web?.let { addFixes(it, url) } }
-            return filtered(url, page, kind)
+            return filtered(url, page, kind) ?: if (!early && kind == "subdocument") withScript(request) else null
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             page = url
+            help(view, url)
             send("page", "url" to url, "loading" to true)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            help(view, url)
             send("page", "url" to url, "loading" to false)
         }
 
@@ -620,6 +628,52 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
             drop()
             send("crashed", "url" to url)
             return true
+        }
+    }
+
+    /** For old phones: the page itself gets its scripts by hand. They notice if they are there already. */
+    private fun help(w: WebView, url: String) {
+        if (early) return
+        w.evaluateJavascript(pageScript, null)
+        val fixes = Shield.pageScript(url, url)
+        if (fixes.isNotEmpty()) w.evaluateJavascript("if(!window.__npf){window.__npf=1;$fixes}", null)
+    }
+
+    /**
+     * For old phones: a frame, such as the player of another site, gets the script
+     * as part of its page. Anything unusual is left for the web view to load as always.
+     */
+    private fun withScript(request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url.toString()
+        if (request.method != "GET" || !url.startsWith("http")) return null
+        return try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 10_000
+            c.readTimeout = 15_000
+            for ((k, v) in request.requestHeaders) if (!k.equals("Accept-Encoding", true)) c.setRequestProperty(k, v)
+            if (c.getRequestProperty("User-Agent") == null) c.setRequestProperty("User-Agent", agent)
+            if (c.getRequestProperty("Referer") == null && page.startsWith("http")) c.setRequestProperty("Referer", page)
+            CookieManager.getInstance().getCookie(url)?.let { c.setRequestProperty("Cookie", it) }
+            val type = c.contentType ?: ""
+            if (c.responseCode != 200 || !type.startsWith("text/html", true)) {
+                c.disconnect()
+                return null
+            }
+            // A page with rules about scripts keeps them, and does without ours.
+            val rules = c.getHeaderField("Content-Security-Policy") != null
+            // Byte for byte, whatever the page's alphabet. Ours is written in plain ASCII for that.
+            val text = String(c.inputStream.use { it.readBytes() }, Charsets.ISO_8859_1)
+            val at = Regex("<head(\\s[^>]*)?>|<html[^>]*>|<!doctype[^>]*>", RegexOption.IGNORE_CASE).findAll(text.take(4000)).lastOrNull()?.range?.last?.plus(1) ?: 0
+            val ours = pageScript.replace("</", "<\\/").map { if (it.code < 128) it.toString() else "\\u%04x".format(it.code) }.joinToString("")
+            val headers = HashMap<String, String>()
+            for ((k, v) in c.headerFields) if (k != null && k.lowercase() !in setOf("content-type", "content-length", "content-encoding", "transfer-encoding", "set-cookie")) headers[k] = v.last()
+            c.headerFields["Set-Cookie"]?.forEach { CookieManager.getInstance().setCookie(url, it) }
+            val charset = Regex("charset=\"?([\\w-]+)", RegexOption.IGNORE_CASE).find(type)?.groupValues?.get(1)
+            val whole = (if (rules) text else text.substring(0, at) + "<script>" + ours + "</script>" + text.substring(at)).toByteArray(Charsets.ISO_8859_1)
+            WebResourceResponse("text/html", charset, 200, "OK", headers, ByteArrayInputStream(whole))
+        } catch (e: Exception) {
+            null
         }
     }
 
