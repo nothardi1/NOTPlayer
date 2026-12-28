@@ -221,7 +221,7 @@ def photo():
     for _ in range(3):
         if js("window.gotFace"): break
         if not tap('face-test.jpg…', 'Photo taken…', seconds=6): tap('Show roots', seconds=4); tap('Downloads', seconds=6)
-        elif (left := next((t for t in seen() if t[0].startswith('face-test.jpg')), None)): adb('shell', 'input', 'tap', str(left[1]), str(left[2] - 150)); time.sleep(2)  # The name lies below the picture.
+        elif (left := next((t for t in seen() if t[0].startswith('face-test.jpg')), None)): [(adb('shell', 'input', 'touchscreen', 'swipe', *map(str, (left[1], left[2] - d, left[1] + 1, left[2] - d, 120))), time.sleep(2)) for d in (0, 150) if not js('window.gotFace')]  # Slower, like a finger, and also above the name.
     got = wait(lambda: js("window.gotFace"), 10) or ''
     try: im = Image.open(io.BytesIO(base64.b64decode(got))).convert('RGB')
     except Exception: im = None
