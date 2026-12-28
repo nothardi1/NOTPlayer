@@ -220,6 +220,16 @@ def probe():
                 if step == 'typed': break
             print('  CARDS', json.dumps(p.js(r"""[...document.querySelectorAll('a[href]')].filter(a=>/love/i.test(a.textContent+a.href)&&!/popular_search/.test(a.outerHTML)).slice(0,2).map(a=>{let c=a;for(let i=0;i<4&&!c.querySelector('img');i++)c=c.parentElement;return c.outerHTML.replace(/<svg.*?<\/svg>/gs,'').replace(/class="[^"]*"/g,'').slice(0,1300)})"""), ensure_ascii=False), flush=True)
         except Exception as e: print('PROBE', url, 'failed', str(e)[:200], flush=True)
+def start():
+    """Whether the interface appears at all, and what the web engine has against it if not."""
+    global app
+    app = page('tauri.localhost', 60); print('     engine:', app.js('navigator.userAgent'))
+    app.send('Runtime.enable'); app.send('Log.enable'); app.send('Page.enable'); app.send('Page.reload'); end = time.time() + 10; app.ws.settimeout(2)
+    while time.time() < end:
+        try: m = json.loads(app.ws.recv())
+        except Exception: continue
+        if m.get('method') in ('Runtime.exceptionThrown', 'Log.entryAdded') or (m.get('method') == 'Runtime.consoleAPICalled' and m['params']['type'] in ('error', 'warning')): print('     says:', json.dumps(m['params'])[:700])
+    app.ws.settimeout(40); check('the interface appears', app.js("!!document.querySelector('.home form')"), app.js("document.body.innerHTML.slice(0,300)")); picture('start')
 def shared():
     """A new user without any key: the server named in the live list has to translate."""
     global app
@@ -254,7 +264,7 @@ def follow(before):
         app = page('tauri.localhost', 5); v = call('app_info')['ok']['version']; return v != before and v
     after = wait(newer, 150, 2); check('the app updated itself and opened again', after, f'{before} -> {after}'); print('     version:', before, '->', after)
     if after: time.sleep(2); check('and offers nothing more', not app.js("!!document.querySelector('.home aside')")); check('settings are kept', call('settings_get')['ok']['theme'] in ('dark', 'light')); picture('updated')
-try: {'sites': real_sites, 'update': update, 'replace': replace, 'shared': shared, 'search': real_search, 'probe': probe}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
+try: {'sites': real_sites, 'update': update, 'replace': replace, 'shared': shared, 'search': real_search, 'probe': probe, 'start': start}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
 except Exception as e:
     import traceback; traceback.print_exc(); check('test run finished', False, e)
     try: picture('error')

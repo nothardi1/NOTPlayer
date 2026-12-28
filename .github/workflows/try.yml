@@ -10,7 +10,7 @@ on:
         description: Run number of a finished Build
         required: true
       what:
-        description: Leave empty for the full check, or sites, search, update, replace, or shared
+        description: Leave empty for the full check, or start, sites, search, update, replace, or shared
         default: ''
       old:
         description: For replace, run number of an older Build to start from
@@ -21,6 +21,9 @@ on:
       only:
         description: windows, android or both
         default: both
+      api:
+        description: "Android versions to try. Older ones have an older web engine: 29 has Chromium 74, 30 has 83, 31 has 91"
+        default: '[34]'
 
 permissions:
   contents: read
@@ -61,6 +64,9 @@ jobs:
   android:
     if: inputs.only != 'windows'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { api: "${{ fromJSON(inputs.api) }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -92,9 +98,9 @@ jobs:
       - name: Install and use the app
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: default
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash tests/android.sh
+          script: bash tests/android.sh ${{ inputs.what }}
