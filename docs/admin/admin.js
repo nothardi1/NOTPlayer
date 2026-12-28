@@ -120,7 +120,7 @@ async function signIn(value, keep) {
 async function signOut() {
   if (dirty() && !(await ask('گۆڕانکارییە پاشەکەوت نەکراوەکان لەدەست دەچن.', 'چوونە دەرەوە', 'مانەوە'))) return;
   store.clear();
-  key = '';
+  key = fresh = '';
   everyone = null;
   list = { sections: [] };
   online = { text: toText(list), sha: '' };
@@ -214,7 +214,7 @@ function editor() {
     h('button', { type: 'button', className: 'btn main', id: 'save', onclick: save }, 'پاشەکەوتکردن'),
     h('button', { type: 'button', className: 'btn', id: 'undo', onclick: () => { list = JSON.parse(online.text); added = new Set(); editor(); } }, 'هەڵوەشاندنەوە'),
     button('چوونە دەرەوە', signOut));
-  root.replaceChildren(top, h('main', {}, quick(), translator(), accounts(), list.sections.map(section),
+  root.replaceChildren(top, h('main', {}, quick(), translator(), accounts(), android(), list.sections.map(section),
     h('div', {}, button('+ بەشێکی نوێ', () => rename({ title: '', sites: [] }, true)))));
   status();
 }
@@ -377,6 +377,49 @@ function person(p, run) {
       button('سڕینەوەی هەژمار', async () => { d.close(); if (await ask(`هەژماری «${p.name}» و لیستەکەی لەسەر سێرڤەر دەسڕێنەوە.`, 'سڕینەوە', 'هێشتنەوە')) run('remove', p.name); }, 'btn bad'))));
   document.body.append(d);
   d.showModal();
+}
+
+// --------------------------------------------------------------------- Android
+const SECRET = 'ANDROID_KEY';
+const NEW_SECRET = `https://github.com/${REPO}/settings/secrets/actions/new`;
+/** Whether the newest version can be installed on phones. Only versions signed with the permanent key can. */
+let phones = null;
+/** Stays on the page until it is closed, also when something else is edited meanwhile. */
+let fresh = '';
+
+/** Android only replaces an app by one signed with the same key. It is made here once. */
+function android() {
+  const inside = h('div', { className: 'phones' });
+  const made = { get() { try { return localStorage.getItem('android-key') || ''; } catch { return ''; } }, set() { try { localStorage.setItem('android-key', new Date().toLocaleDateString('en-GB')); } catch {} } };
+  const hint = (text) => h('p', { className: 'hint' }, text);
+  const show = () => {
+    if (phones) { inside.replaceChildren(h('p', { className: 'fine' }, 'چالاکە. مۆبایلەکان لە ناو ئەپەکەدا نوێ دەبنەوە.')); return; }
+    if (fresh) { steps(); return; }
+    const start = button('دروستکردنی کلیل', async () => {
+      if (made.get() && !(await ask('پێشتر کلیلێکت دروست کردووە. ئەگەر لە GitHub داتناوە، پێویستت بە دانەیەکی نوێ نییە.', 'کلیلێکی نوێ', 'پاشگەزبوونەوە'))) return;
+      start.disabled = true;
+      start.textContent = 'چاوەڕێ بکە…';
+      try { fresh = await makeAndroidKey(); made.set(); keep(); show(); } catch { say('کلیلەکە دروست نەکرا. لە وێبگەڕێکی نوێتر هەوڵ بدەوە.', true); show(); }
+    }, 'btn main');
+    inside.replaceChildren(
+      hint('ئەندرۆید تەنها ئەو کاتە ئەپێک نوێ دەکاتەوە کە هەموو وەشانەکانی بە هەمان کلیل واژۆ کرابن. ئەم کلیلە تەنها یەک جار دروست دەکرێت.'),
+      h('p', { className: 'hint' }, ...(made.get() ? ['دوا کلیل: ', h('bdi', {}, made.get()), '. کە وەشانی داهاتووت بڵاو کردەوە، ئێرە دەبێت بە «چالاکە».'] : [])), h('div', {}, start));
+  };
+  const keep = () => h('a', { href: URL.createObjectURL(new Blob([fresh], { type: 'text/plain' })), download: 'NOTPlayer-android-key.txt' }).click();
+  const steps = () => {
+    const copy = (label, text) => { const b = button(label, async () => { try { await navigator.clipboard.writeText(text); b.textContent = 'کۆپی کرا'; setTimeout(() => (b.textContent = label), 2500); } catch { say('کۆپی نەکرا. لە فایلە دابەزێنراوەکەوە کۆپی بکە.', true); } }, 'btn main'); return b; };
+    inside.replaceChildren(h('ol', { className: 'todo' },
+      h('li', {}, h('span', {}, 'GitHub بکەرەوە. ئەم پەڕەیەش بە کراوەیی بهێڵەوە.'), h('a', { className: 'btn', href: NEW_SECRET, target: '_blank', rel: 'noopener noreferrer' }, 'کردنەوەی GitHub')),
+      h('li', {}, h('span', {}, 'ناوەکە کۆپی بکە و لە خانەی ', h('bdi', {}, 'Name'), ' دایبنێ: ', h('bdi', {}, SECRET)), copy('کۆپیکردنی ناو', SECRET)),
+      h('li', {}, h('span', {}, 'کلیلەکە کۆپی بکە و لە خانەی ', h('bdi', {}, 'Secret'), ' دایبنێ.'), copy('کۆپیکردنی کلیل', fresh)),
+      h('li', {}, h('span', {}, 'پاشان دوگمەی ', h('bdi', {}, 'Add secret'), ' دابگرە.'))),
+    hint('فایلی NOTPlayer-android-key.txt دابەزی. لە شوێنێکی پارێزراو هەڵیبگرە و مەیدە بە کەس. هەر کەسێک هەیبێت دەتوانێت بە ناوی تۆوە ئەپ دروست بکات.'));
+  };
+  if (phones === null) {
+    github('releases/latest').then((r) => { phones = r.assets.some((a) => a.name === 'NOTPlayer.apk'); if (phones) show(); }).catch(() => {});
+  }
+  show();
+  return h('section', { className: 'quick', id: 'android' }, h('h2', {}, 'نوێکردنەوەی ئەندرۆید'), inside);
 }
 
 const SAMPLE = 'Where have you been?';

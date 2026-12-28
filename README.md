@@ -74,13 +74,7 @@ NOTPlayer looks for new versions in this repository's releases and updates itsel
 
 Android only updates an app when both versions are signed with the same key. Until you add yours, releases have no APK, and the APK under **Actions** is signed with a new temporary key each time.
 
-Run this once in PowerShell, in this folder:
-
-```
-powershell -ExecutionPolicy Bypass -File scripts\make-android-key.ps1
-```
-
-It makes the key, saves it in your Documents folder, and helps you paste it into GitHub. Keep that file and its password safe. If you lose them, everyone has to uninstall the app before they can install a newer version.
+Open the admin page, and under **نوێکردنەوەی ئەندرۆید** press **دروستکردنی کلیل**. The key is made in your browser. The page then shows how to add it to this repository as a secret named `ANDROID_KEY`, and saves a copy as `NOTPlayer-android-key.txt`. Keep that file safe and private: without the key, everyone has to uninstall the app before they can install a newer version, and anyone who has it can make apps that pass for yours.
 
 ## Set up translation
 

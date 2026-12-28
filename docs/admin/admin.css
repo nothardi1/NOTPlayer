@@ -55,6 +55,7 @@ main { padding: 1.4rem clamp(1rem, 3vw, 2.2rem) 6rem; display: grid; gap: 2.2rem
 .quick .hint a { font-weight: 600; }
 .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.7rem; }
 .people:empty, .quick .hint:empty { display: none; }
+.phones { display: grid; gap: 0.9rem; }
 .person { display: grid; gap: 0.1rem; padding: 0.75rem 1rem; border-radius: 14px; background: var(--card-2); text-align: right; }
 .person:hover { background: var(--line); }
 .person b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

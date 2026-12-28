@@ -84,21 +84,8 @@ jobs:
           done
       - name: Sign the APK
         env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE" ]; then
-            echo "$KEYSTORE" | base64 -d > key.jks
-          else
-            echo "::warning::No signing key set, using a temporary one. Phones will ask to uninstall the old version before each update. See README."
-            PASSWORD=temporary
-            keytool -genkeypair -keystore key.jks -alias notplayer -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PASSWORD" -keypass "$PASSWORD" -dname "CN=NOTPlayer"
-          fi
-          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          apk="$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)"
-          "$tools/zipalign" -p -f 4 "$apk" aligned.apk
-          "$tools/apksigner" sign --ks key.jks --ks-key-alias notplayer --ks-pass "pass:$PASSWORD" --out NOTPlayer.apk aligned.apk
-          rm key.jks
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+        run: bash scripts/sign-apk.sh "$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)" NOTPlayer.apk
       - uses: actions/upload-artifact@v4
         with:
           name: NOTPlayer-Android
@@ -118,7 +105,7 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE != '' }}
+          HAS_KEY: ${{ secrets.ANDROID_KEY != '' }}
         run: |
           version="$(jq -r .version src-tauri/tauri.conf.json)"
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then

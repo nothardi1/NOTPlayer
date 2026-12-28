@@ -2,7 +2,7 @@
 
     python tests/admin.py <folder for pictures>
 """
-import base64, functools, hashlib, http.server, json, pathlib, sys, threading
+import base64, functools, hashlib, http.server, json, pathlib, subprocess, sys, threading
 from playwright.sync_api import sync_playwright
 root = pathlib.Path(__file__).parents[1]; out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -17,6 +17,7 @@ def github(route):
     hub['seen'].append((r.method, path)); key = r.headers.get('authorization', '')
     if key == 'Bearer expired': return answer(401, {'message': 'Bad credentials'})
     if path == 'git/blobs': return answer(403, {'message': 'Resource not accessible'}) if key == 'Bearer readonly' else answer(201, {'sha': 'x'})
+    if path == 'releases/latest': return answer(200, {'assets': [{'name': n} for n in hub.get('files', ['NOTPlayer-Setup.exe'])]})
     if path == 'data/admins.json' or path == 'contents/data/admins.json':
         if r.method == 'GET': return answer(200, {'content': base64.encodebytes(hub['admins'].encode()).decode(), 'sha': 'k'}) if hub.get('admins') else answer(404, {'message': 'Not Found'})
         hub['admins'] = base64.b64decode(json.loads(r.post_data)['content']).decode(); return answer(200, {'content': {'sha': 'k'}})
@@ -95,6 +96,14 @@ with sync_playwright() as p:
         pg.locator('.person').click(); d.locator('input').fill('new-word-1'); d.get_by_text('گۆڕین', exact=True).click(); pg.wait_for_timeout(200); check(f'{size}: a password can be changed', hub['people'] == {'Ali': 'new-word-1'}); d.get_by_text('تەواو').click()
         pg.locator('.person').click(); d.get_by_text('سڕینەوەی هەژمار').click(); pg.wait_for_timeout(100); d.get_by_text('سڕینەوە', exact=True).click(); pg.wait_for_timeout(200); check(f'{size}: and an account removed', hub['people'] == {} and pg.locator('.person').count() == 0)
         pg.get_by_text('تاقیکردنەوە', exact=True).click(); pg.wait_for_selector('.fine'); check(f'{size}: it can be tested later', 'لە کوێ بوویت؟' in pg.inner_text('.fine')); shot('active'); pg.get_by_text('لابردن', exact=True).click(); d.get_by_text('لابردن', exact=True).click(); pg.click('#save'); until(pg, "document.querySelector('#save').disabled"); pg.wait_for_timeout(200); check(f'{size}: and removed', 'translator' not in hub['text'])
+        # The key for Android, made in the browser.
+        box = pg.locator('#android'); box.get_by_text('دروستکردنی کلیل').scroll_into_view_if_needed(); shot('phones')
+        with pg.expect_download() as got: box.get_by_text('دروستکردنی کلیل').click()
+        made = pathlib.Path(got.value.path()).read_text(); pg.wait_for_selector('#android ol'); box.scroll_into_view_if_needed(); shot('phones-key'); parts = [base64.b64decode(p) for p in made.split('.')]
+        tool = lambda *a, data: subprocess.run(['openssl', *a], input=data, capture_output=True).stdout
+        check(f'{size}: an Android key and its certificate belong together', len(parts) == 2 and tool('pkey', '-inform', 'DER', '-pubout', data=parts[0]) == tool('x509', '-inform', 'DER', '-noout', '-pubkey', data=parts[1]) != b''); check(f'{size}: the key fits', fits())
+        pg.evaluate("navigator.clipboard.writeText = async (t) => { window.copied = t }"); box.get_by_text('کۆپیکردنی کلیل').click(); check(f'{size}: it can be copied', pg.evaluate('copied') == made); check(f'{size}: it goes nowhere by itself', not any('secret' in p for _, p in hub['seen']) and made not in hub['text'])
+        pg.evaluate("localStorage.removeItem('android-key')")
         # Order, removal, undo.
         first = sites()[1]['sites'][0]['title']; pg.locator('.section').nth(1).locator('.tile').first.click(); d.get_by_text('دواتر').click(); d.get_by_text('پاشگەزبوونەوە').click()
         check(f'{size}: order changes', first in pg.locator('.section').nth(1).locator('.tile').nth(1).inner_text()); pg.click('#undo'); check(f'{size}: undo brings it back', first in pg.locator('.section').nth(1).locator('.tile').first.inner_text() and pg.is_disabled('#save'))
