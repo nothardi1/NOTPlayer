@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AppInfo, Bounds, BrowserEvent, Cue, Failure, Found, Library, ListName, PageStatus, Release, SearchAnswer, Section, Settings, ShieldStatus, ShowOptions, Title, TranslateEvent } from './types';
+import type { DayLog } from './days';
 import { demo } from './demo';
 
 /** In an ordinary browser (`npm run dev`) the interface runs on sample answers. */
@@ -33,7 +34,8 @@ export const api = {
   resume: (position: number, duration: number) => call<void>('browser_resume', { position, duration }),
 
   library: () => call<Library>('library_get'),
-  play: (title: Title | null, position: number, duration: number, added: number) => call<Library>('library_play', { title, position, duration, added }),
+  play: (title: Title | null, position: number, duration: number, added: number, date: string) => call<Library>('library_play', { title, position, duration, added, date }),
+  days: () => call<DayLog>('library_days'),
   mark: (title: Title, list: ListName, on: boolean) => call<Library>('library_mark', { title, list, on }),
   link: (url: string) => call<Title | null>('library_link', { url }),
   keep: () => call<void>('library_save'),
@@ -41,6 +43,7 @@ export const api = {
   searchSite: (url: string, hint: string, words: string, turn: number) => call<SearchAnswer>('search_site', { url, hint, words, turn }),
   signIn: (name: string, password: string) => call<Library>('account_in', { name, password }),
   signOut: () => call<Library>('account_out'),
+  setPicture: (data: string | null) => call<Library>('account_picture', { data }),
   sync: () => call<Library>('account_sync'),
 
   parse: (bytes: Uint8Array): Promise<Cue[]> => (isTauri() ? invoke('subs_parse', bytes) : (demo('subs_parse', { bytes }) as Promise<Cue[]>)),

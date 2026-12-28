@@ -12,7 +12,7 @@
     <div class="text" aria-live="polite">
       <b>وەشانی {num(u.release.version)} ئامادەیە</b>
       {#if u.phase === 'loading'}<p>دادەبەزێت… {num(percent + '%')}</p>
-      {:else if u.phase === 'installing'}<p>{app.info.platform === 'android' ? 'لە پەنجەرەکەی ئەندرۆیددا «Update» دابگرە.' : 'دادەمەزرێت. ئەپەکە دادەخرێت و خۆی دەکرێتەوە.'}</p>
+      {:else if u.phase === 'installing'}<p>{app.info.platform === 'android' ? 'لە پەنجەرەکەی ئەندرۆیددا «Update» دابگرە، پاشان ئەپەکە بکەرەوە. ئەگەر داوای مۆڵەت کرا، ڕێگە بە NOTPlayer بدە.' : 'دادەمەزرێت. ئەپەکە دادەخرێت و خۆی دەکرێتەوە.'}</p>
       {:else if u.release.notes}<p class="notes" dir="auto">{u.release.notes}</p>{/if}
     </div>
     {#if u.phase === 'ready'}

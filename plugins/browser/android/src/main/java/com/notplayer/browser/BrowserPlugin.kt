@@ -19,6 +19,7 @@ import android.os.Environment
 import android.os.Message
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -332,28 +333,30 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         }
     }
 
+    private fun download(name: String, type: String, bytes: ByteArray): Boolean = try {
+        val values = ContentValues()
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+        values.put(MediaStore.MediaColumns.MIME_TYPE, type)
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NOTPlayer")
+        val uri = activity.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        val stream = uri?.let { activity.contentResolver.openOutputStream(it) }
+        stream?.use { it.write(bytes) }
+        stream != null
+    } catch (e: Exception) {
+        Log.w("notplayer", "saving as " + type, e)
+        false
+    }
+
     @Command
     fun save(invoke: Invoke) {
         val args = invoke.parseArgs(SaveArgs::class.java)
         try {
             val bytes = args.text.toByteArray(Charsets.UTF_8)
-            if (Build.VERSION.SDK_INT >= 29) {
-                val values = ContentValues()
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, args.name)
-                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/x-subrip")
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NOTPlayer")
-                val resolver = activity.contentResolver
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw IllegalStateException("could not create the file")
-                val stream = resolver.openOutputStream(uri)
-                    ?: throw IllegalStateException("could not write the file")
-                stream.use { it.write(bytes) }
-            } else {
-                val dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                File(dir, args.name).writeBytes(bytes)
-            }
+            // Some versions of Android refuse the proper type for this folder, but take the file without one.
+            val saved = Build.VERSION.SDK_INT >= 29 && listOf("application/x-subrip", "application/octet-stream").any { download(args.name, it, bytes) }
+            if (!saved) File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), args.name).writeBytes(bytes)
             val answer = JSObject()
-            answer.put("value", "Downloads/NOTPlayer/" + args.name)
+            answer.put("value", (if (saved) "Downloads/NOTPlayer/" else "Android/data/" + activity.packageName + "/files/Download/") + args.name)
             invoke.resolve(answer)
         } catch (e: Exception) {
             invoke.reject(e.message ?: "could not save")

@@ -87,11 +87,22 @@ jobs:
           npx tauri android init --ci
           npx tauri icon src-tauri/icons/source.png
           sed -i 's/usesCleartextTraffic"\] = "false"/usesCleartextTraffic"] = "true"/' src-tauri/gen/android/app/build.gradle.kts
-          npx tauri android build --ci --apk --target x86_64 --features tauri/devtools
-          keytool -genkeypair -keystore key.jks -alias t -keyalg RSA -keysize 2048 -validity 100 -storepass temporary -keypass temporary -dname CN=test
-          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          "$tools/zipalign" -p -f 4 "$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)" a.apk
-          "$tools/apksigner" sign --ks key.jks --ks-pass pass:temporary --out app.apk a.apk
+          # A key made the way the admin page makes it.
+          export ANDROID_KEY="$(node -e "$(cat docs/admin/key.js); makeAndroidKey().then((k) => process.stdout.write(k))")"
+          build() {
+            npx tauri android build --ci --apk --target x86_64 --features tauri/devtools
+            bash scripts/sign-apk.sh "$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)" "$1"
+          }
+          if [ '${{ inputs.what }}' = update ]; then
+            # Looks for updates at the test's own server, and finds a newer version of itself there.
+            export NP_TEST_UPDATES=http://127.0.0.1:8931
+            build app.apk
+            sed -i 's/^version = ".*"/version = "9.0.0"/' src-tauri/Cargo.toml
+            sed -i 's/"version": ".*"/"version": "9.0.0"/' src-tauri/tauri.conf.json
+            build new.apk
+          else
+            build app.apk
+          fi
           pip install websocket-client pillow
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm

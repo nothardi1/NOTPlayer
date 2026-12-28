@@ -16,7 +16,12 @@ pub struct Account {
     pub token: String,
     /// How far this device has read the server's changes.
     pub since: u64,
+    /// Which kinds of records this device understood when it read them.
+    pub knows: u32,
 }
+
+/// 1: pictures and days. Older versions of the app passed over those.
+const KNOWS: u32 = 1;
 
 fn ask(server: &str, path: &str, body: &Value) -> Result<Value> {
     http::post_json(&format!("{server}{path}"), &[], body).map_err(|e| match e {
@@ -31,7 +36,7 @@ fn ask(server: &str, path: &str, body: &Value) -> Result<Value> {
 pub fn sign_in(server: &str, name: &str, password: &str) -> Result<Account> {
     let v = ask(server, "/login", &json!({ "name": name, "password": password }))?;
     match (v["name"].as_str(), v["token"].as_str()) {
-        (Some(name), Some(token)) => Ok(Account { name: name.into(), token: token.into(), since: 0 }),
+        (Some(name), Some(token)) => Ok(Account { name: name.into(), token: token.into(), since: 0, knows: KNOWS }),
         _ => Err(Error::Account("noAccounts")),
     }
 }
@@ -52,6 +57,9 @@ pub fn exchange(server: &str, account: &Account, records: &[Wire]) -> Result<(Ve
 /// held while reading and changing them, so the app can go on using them meanwhile.
 pub fn sync(server: &str, account: &mut Account, library: &std::sync::Mutex<crate::library::Library>) -> Result<bool> {
     let mut any = false;
+    if account.knows < KNOWS {
+        (account.since, account.knows) = (0, KNOWS);
+    }
     for _ in 0..60 {
         let going = library.lock().unwrap().outgoing(PORTION);
         let (news, rev, more) = exchange(server, account, &going)?;
@@ -86,15 +94,28 @@ mod tests {
         assert_eq!(a.name, "Hardi");
         // More than fits into one step, in both directions.
         (0..820).for_each(|n| first.lock().unwrap().mark(&film(n), List::Watched, true));
-        first.lock().unwrap().play(None, 0, 0, 5_000);
+        first.lock().unwrap().play(None, 0, 0, 5_000, "2026-12-28");
         second.lock().unwrap().mark(&film(900), List::Later, true);
-        second.lock().unwrap().play(None, 0, 0, 7_000);
+        second.lock().unwrap().play(None, 0, 0, 7_000, "2026-12-28");
         assert!(!sync(&server, &mut a, &first).unwrap());
         assert!(sync(&server, &mut b, &second).unwrap());
         assert!(sync(&server, &mut a, &first).unwrap());
         assert_eq!(names(&first).len(), 821);
         assert_eq!(names(&first), names(&second));
         assert_eq!((first.lock().unwrap().milliseconds(), second.lock().unwrap().milliseconds()), (12_000, 12_000));
+        let picture = "/9j/".to_owned() + &"Ab1+".repeat(8_000);
+        first.lock().unwrap().set_face(Some(&picture)).unwrap();
+        sync(&server, &mut a, &first).unwrap();
+        assert!(sync(&server, &mut b, &second).unwrap());
+        assert_eq!(second.lock().unwrap().face(), Some(picture.as_str()), "the same picture everywhere");
+        let (mut c, third) = device("tablet");
+        sync(&server, &mut c, &third).unwrap();
+        assert_eq!(third.lock().unwrap().face(), Some(picture.as_str()));
+        second.lock().unwrap().set_face(None).unwrap();
+        sync(&server, &mut b, &second).unwrap();
+        sync(&server, &mut a, &first).unwrap();
+        assert_eq!(first.lock().unwrap().face(), None);
+        assert_eq!(first.lock().unwrap().days()["2026-12-28"][""].ms, 12_000);
         second.lock().unwrap().mark(&film(3), List::Watched, false);
         sync(&server, &mut b, &second).unwrap();
         sync(&server, &mut a, &first).unwrap();

@@ -181,7 +181,7 @@ async fn sites_list(handle: AppHandle, fresh: bool) -> Reply<Option<sites::List>
 fn library_view(app: &App) -> Value {
     let account = app.account.lock().unwrap().as_ref().map(|a| a.name.clone());
     let library = app.library.lock().unwrap();
-    json!({ "entries": library.entries(), "milliseconds": library.milliseconds(), "account": account })
+    json!({ "entries": library.entries(), "milliseconds": library.milliseconds(), "account": account, "picture": library.face().map(|d| format!("data:image/jpeg;base64,{d}")) })
 }
 
 #[tauri::command(async)]
@@ -203,13 +203,19 @@ fn browser_resume(handle: AppHandle, position: u64, duration: u64) -> Reply<()> 
 
 /// A video has been playing. `added` is how long since the last call.
 #[tauri::command(async)]
-fn library_play(app: State<App>, title: Option<Title>, position: u64, duration: u64, added: u64) -> Reply<Value> {
+fn library_play(app: State<App>, title: Option<Title>, position: u64, duration: u64, added: u64, date: String) -> Reply<Value> {
     {
         let mut library = app.library.lock().unwrap();
-        library.play(title.as_ref(), position, duration, added);
+        library.play(title.as_ref(), position, duration, added, &date);
         library.save(false)?;
     }
     Ok(library_view(&app))
+}
+
+/// What was watched on each day, for the diagrams.
+#[tauri::command(async)]
+fn library_days(app: State<App>) -> Value {
+    json!(app.library.lock().unwrap().days())
 }
 
 #[tauri::command(async)]
@@ -300,6 +306,20 @@ async fn account_out(handle: AppHandle) -> Reply<Value> {
         drop(library);
         Ok(library_view(app))
     }).await?
+}
+
+/// A new profile picture, or none. It goes to the server with the next exchange.
+#[tauri::command(async)]
+fn account_picture(app: State<App>, data: Option<String>) -> Reply<Value> {
+    if app.account.lock().unwrap().is_none() {
+        return Err(notplayer_core::Error::Account("signedOut").into());
+    }
+    {
+        let mut library = app.library.lock().unwrap();
+        library.set_face(data.as_deref())?;
+        library.save(true)?;
+    }
+    Ok(library_view(&app))
 }
 
 #[tauri::command]
@@ -667,8 +687,8 @@ pub fn run() {
             subs_parse, subs_save, subs_search, subs_download,
             translate_start, translate_cancel,
             offline_status, offline_download, offline_remove, key_page, sites_list, translate_focus, browser_patch,
-            library_get, library_play, library_mark, library_link, library_save, browser_about, browser_resume,
-            picture, search_site, account_in, account_out, account_sync,
+            library_get, library_play, library_days, library_mark, library_link, library_save, browser_about, browser_resume,
+            picture, search_site, account_in, account_out, account_sync, account_picture,
         ])
         .build(tauri::generate_context!())
         .expect("NOTPlayer could not start")

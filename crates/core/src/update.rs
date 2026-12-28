@@ -26,9 +26,18 @@ pub struct Release {
     sha256: String,
 }
 
+/// Where to ask for the newest release, and where its files have to be. Only a
+/// build made for tests/device.py has another place, set while it is compiled.
+fn places() -> (String, String) {
+    match option_env!("NP_TEST_UPDATES") {
+        Some(at) => (format!("{at}/latest.json"), format!("{at}/")),
+        None => (format!("https://api.github.com/repos/{REPO}/releases/latest"), format!("https://github.com/{REPO}/releases/download/")),
+    }
+}
+
 /// The newest release, if it is newer than `current`.
 pub fn check(current: &str) -> Result<Option<Release>> {
-    let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
+    let url = places().0;
     match http::get_bytes(&url, &[("accept", "application/vnd.github+json")], 2 << 20) {
         Ok(body) => {
             let v = serde_json::from_slice(&body).map_err(|e| Error::Network(e.to_string()))?;
@@ -47,7 +56,7 @@ fn read(v: &Value, current: &str, file: &str) -> Option<Release> {
     let asset = v["assets"].as_array()?.iter().find(|a| a["name"] == file)?;
     let url = asset["browser_download_url"].as_str()?.to_owned();
     // Only files of this project, and only with a checksum to compare against.
-    if !url.starts_with(&format!("https://github.com/{REPO}/releases/download/")) {
+    if !url.starts_with(&places().1) {
         return None;
     }
     let sha256 = asset["digest"].as_str()?.strip_prefix("sha256:")?.to_lowercase();

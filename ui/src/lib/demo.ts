@@ -1,4 +1,5 @@
 /** Sample answers for working on the interface without the app around it. */
+import { dateKey, type DayLog } from './days';
 import type { Cue, Entry, Settings, Title } from './types';
 
 let settings: Settings = {
@@ -26,7 +27,23 @@ if (sessionStorage.getItem('demo-films')) {
   total = 45_300_000;
   for (let i = 0; i < 11; i++) entries.set(film(i).key, { ...film(i), season: film(i).season ?? undefined, episode: film(i).episode ?? undefined, position: 1_900_000 + i * 60_000, duration: 3_100_000, played: i < 6 ? 1000 - i : 0, watched: i > 2 && i < 8 ? 50 + i : 0, later: i >= 7 || i === 1 ? 80 + i : 0 });
 }
-const view = () => ({ entries: [...entries.values()], milliseconds: total, account });
+let picture: string | null = null;
+const view = () => ({ entries: [...entries.values()], milliseconds: total, account, picture });
+/** Fourteen months of evenings, longer ones before the weekend. */
+function days(): DayLog {
+  const log: DayLog = {};
+  const chance = (n: number) => (Math.sin(n * 12.9898) * 43758.5453 % 1 + 1) % 1;
+  const today = new Date();
+  for (let i = 0; i < 425; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+    if (chance(i) < 0.22) continue;
+    const ms = (n: number, most: number) => Math.round(chance(i * 7 + n) * most) * 60_000 + 120_000;
+    const late = d.getDay() === 4 || d.getDay() === 5 ? 170 : 75;
+    const [a, b] = [film(i % 11), film((i * 3 + 1) % 8)];
+    log[dateKey(d)] = { [a.key]: { ms: ms(1, late), name: a.name, series: a.series }, ...(chance(i + 0.5) > 0.5 ? { [b.key]: { ms: ms(2, 50), name: b.name, series: b.series } } : {}), ...(i % 6 === 0 ? { '': { ms: ms(3, 20) } } : {}) };
+  }
+  return log;
+}
 const art = (n: number, w = 300, h = 450) => `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="hsl(${n * 47 % 360} 45% 28%)"/><circle cx="${w * (0.3 + (n % 4) / 8)}" cy="${h * 0.36}" r="${h * 0.17}" fill="hsl(${(n * 47 + 40) % 360} 70% 62%)"/><path d="M0 ${h * 0.7}L${w * 0.4} ${h * 0.5}L${w} ${h * 0.78}V${h}H0z" fill="hsl(${n * 47 % 360} 50% 14%)"/></svg>`)}`;
 let opened = 0;
 let address = '';
@@ -58,6 +75,7 @@ export async function demo(cmd: string, args: Record<string, unknown>): Promise<
     case 'browser_about': return new URL(address).pathname.length < 2 ? null : { ...film(1), url: address };
     case 'browser_resume': sessionStorage.setItem('demo-resumed', String(args.position)); return;
     case 'library_get': return view();
+    case 'library_days': return sessionStorage.getItem('demo-films') ? days() : {};
     case 'library_save': return;
     case 'library_play': {
       total += args.added as number;
@@ -83,7 +101,8 @@ export async function demo(cmd: string, args: Record<string, unknown>): Promise<
       return /plex|viki|filmzie|new\.example/.test(site) ? { page, found: [0, 1, 2, 3, 4, 5, 6].slice(0, 3 + (site.length % 5)).map((i) => ({ ...film(i, site), name: `${args.words} ${i || ''}`.trim() })) } : { page: /youtube/.test(site) ? '' : page, found: [] };
     }
     case 'account_in': await wait(300); if (args.password !== 'secret-1') throw { code: 'badLogin', detail: '' }; account = String(args.name); return view();
-    case 'account_out': account = null; entries = new Map(); total = 0; return view();
+    case 'account_picture': await wait(150); picture = args.data ? `data:image/jpeg;base64,${args.data}` : null; return view();
+    case 'account_out': account = picture = null; entries = new Map(); total = 0; return view();
     case 'account_sync': return view();
     case 'browser_status': return { played: opened ? Date.now() - opened : 0, page: String(opened), url: address, title: 'نموونەی پەڕە', video: { time: 9000, duration: 720000, paused: false }, tracks: Date.now() - opened > 1500 ? [{ id: 'a', label: 'English', lang: 'en', count: 240 }] : [] };
     case 'browser_track': case 'subs_parse': case 'subs_download': return cues;

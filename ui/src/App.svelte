@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icon, { type IconName } from './parts/Icon.svelte';
+  import Face from './parts/Face.svelte';
+  import { library } from './lib/library.svelte';
   import { app, type View } from './lib/state.svelte';
   import Browser from './views/Browser.svelte';
   import Home from './views/Home.svelte';
@@ -7,6 +9,7 @@
   import Player from './views/Player.svelte';
   import Search from './views/Search.svelte';
   import Settings from './views/Settings.svelte';
+  import Stats from './views/Stats.svelte';
   import Subs from './views/Subs.svelte';
 
   app.start().catch((e) => app.fail(e));
@@ -28,7 +31,7 @@
     {#if app.view !== 'browser'}
       <nav aria-label="بەشەکان">
         {#each places as p (p.id)}
-          <button aria-current={app.view === p.id || (p.id === 'home' && app.view === 'search') ? 'page' : undefined} onclick={() => (app.view = p.id)}><Icon name={p.icon} size={24} /><span>{p.label}</span></button>
+          <button aria-current={app.view === p.id || (p.id === 'home' && (app.view === 'search' || app.view === 'stats')) ? 'page' : undefined} onclick={() => (app.view = p.id)}>{#if p.id === 'list' && library.picture}<Face size={26} />{:else}<Icon name={p.icon} size={24} />{/if}<span>{p.label}</span></button>
         {/each}
       </nav>
     {/if}
@@ -37,6 +40,7 @@
       {:else if app.view === 'browser'}<Browser />
       {:else if app.view === 'list'}<MyList />
       {:else if app.view === 'search'}<Search />
+      {:else if app.view === 'stats'}<Stats />
       {:else if app.view === 'player'}<Player />
       {:else if app.view === 'subs'}<Subs />
       {:else}<Settings />{/if}

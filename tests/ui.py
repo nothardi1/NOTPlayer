@@ -1,8 +1,10 @@
 """Clicks through the interface with sample answers, on a desktop and a phone screen."""
-import pathlib, sys
+import base64, io, pathlib, re, sys
+from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 fails = []
+photo = Image.new('RGB', (1600, 1200), (50, 190, 100)); ImageDraw.Draw(photo).rectangle((0, 0, 300, 1200), fill=(200, 30, 30)); turn = Image.Exif(); turn[0x112] = 6; photo.save(out / 'photo.jpg', exif=turn); (out / 'no-picture.jpg').write_bytes(b'hello')
 def check(name, ok, info=''):
     print(('ok   ' if ok else 'FAIL ') + name, '' if ok else info)
     if not ok: fails.append(name)
@@ -49,7 +51,17 @@ with sync_playwright() as p:
         check(f'{size}: player shows Kurdish subtitles', pg.locator('.subtitle').count() == 1 and any('\u0600' < c < '\u06ff' for c in pg.inner_text('.subtitle'))); shot('player')
         # Lists, search and account, as after some weeks of use.
         pg.goto('http://localhost:4173/'); pg.evaluate("sessionStorage.clear(); sessionStorage.setItem('demo-films', '1'); sessionStorage.setItem('demo-sites', JSON.stringify({translator:'https://t.example',sections:[{title:'فیلم',sites:[{title:'Plex',url:'https://plex.example/'},{title:'New',url:'https://new.example/'},{title:'Youtube',url:'https://youtube.example/'},{title:'Kurdmax',url:'https://kurdmax.example/'}]}]}))"); pg.reload(); pg.wait_for_selector('.last'); pg.wait_for_timeout(900)
-        shot('home-used'); check(f'{size}: the last film is on top', 'شەوی درێژ' in pg.inner_text('.last') and '31:40' in pg.inner_text('.last') and pg.evaluate("document.querySelector('.last').getBoundingClientRect().top < 120")); check(f'{size}: with the total time', '12' in pg.inner_text('.total') and '35' in pg.inner_text('.total'), pg.inner_text('.total')); check(f'{size}: used home fits', fits())
+        shot('home-used'); check(f'{size}: the last film is on top', 'شەوی درێژ' in pg.inner_text('.last') and '31:40' in pg.inner_text('.last') and pg.evaluate("document.querySelector('.last').getBoundingClientRect().top < 120")); check(f'{size}: with the total time', '12' in pg.inner_text('.week'), pg.inner_text('.week')); check(f'{size}: used home fits', fits())
+        # Watching time: a week, a month, a year, and one day of it.
+        pg.click('.week'); pg.wait_for_selector('.stats ol'); pg.wait_for_timeout(400); shot('week'); check(f'{size}: a week has seven days', pg.locator('.columns button').count() == 7 and fits())
+        read = lambda t: sum(int(n) * (60 if u.startswith('کا') else 1) for n, u in re.findall(r'(\d+)\W*\s(کاتژمێر|خولەک)', t))
+        pg.locator('.when button').first.click(); pg.wait_for_timeout(300); days = [read(b.get_attribute('aria-label').split(':')[1]) for b in pg.locator('.columns button').all()]; check(f'{size}: its days add up to the sum', days and sum(days) == read(pg.inner_text('.sum')), (days, pg.inner_text('.sum')))
+        n = days.index(max(days)); pg.locator('.columns button').nth(n).click(); pg.wait_for_timeout(300); shot('day'); rows = [read(t) for t in pg.locator('.stats ol .ms').all_inner_texts()]; check(f'{size}: a day shows what was watched', sum(rows) == max(days) and pg.locator('.tip').is_visible(), (rows, days))
+        box = pg.locator('.plot').bounding_box(); tip = pg.locator('.tip').bounding_box(); check(f'{size}: its label stays inside', tip['x'] >= box['x'] - 1 and tip['x'] + tip['width'] <= box['x'] + box['width'] + 1, (box, tip))
+        pg.get_by_text('مانگ', exact=True).click(); pg.wait_for_timeout(200); shot('month'); check(f'{size}: a month has its days', 28 <= pg.locator('.columns button').count() <= 31 and fits())
+        pg.get_by_text('ساڵ', exact=True).click(); pg.locator('.columns button').nth(0).click(); pg.wait_for_timeout(200); shot('year'); check(f'{size}: a year has twelve months', pg.locator('.columns button').count() == 12 and fits())
+        whole = pg.locator('.columns button').nth(0).get_attribute('aria-label').split(':')[1]; pg.get_by_text('ڕۆژەکانی ئەم مانگە').click(); pg.wait_for_timeout(200); check(f'{size}: a month opens from the year', read(pg.inner_text('.sum')) == read(whole) > 0, (whole, pg.inner_text('.sum')))
+        pg.locator('.stats header button').click(); pg.wait_for_selector('.home')
         check(f'{size}: pictures appear', pg.locator('.last .poster img').count() == 1); n = pg.locator('.films .film').count(); check(f'{size}: what waits is on the home screen', n == 5, n)
         pg.click('.last'); pg.wait_for_selector('.browser'); pg.wait_for_timeout(2300); check(f'{size}: it goes on where it stopped', pg.evaluate("sessionStorage.getItem('demo-resumed')") == '1900000')
         mark = pg.locator('.mark:visible'); check(f'{size}: a film has its two buttons', mark.count() == 2, mark.count()); on = lambda i: mark.nth(i).get_attribute('aria-pressed'); was = on(0); mark.nth(0).click(); pg.wait_for_timeout(150); check(f'{size}: watched can be pressed', on(0) != was); shot('marks'); check(f'{size}: browser fits', fits())
@@ -60,7 +72,12 @@ with sync_playwright() as p:
         pg.fill('.list form input', 'nothing here'); pg.click('.list form .btn'); check(f'{size}: words are no link', pg.locator('.toast.bad').count() == 1); pg.fill('.list form input', 'https://other.example/f/6'); pg.click('.list form .btn'); pg.wait_for_timeout(700); check(f'{size}: a link adds a film with its name', pg.locator('.film').count() == a + 1 and 'ڕێگای دوور' in pg.locator('.film').first.inner_text())
         tabs.nth(2).click(); pg.wait_for_timeout(100); a = pg.locator('.film').count(); pg.locator('.film').first.hover(); pg.locator('.film').first.locator('.marks button').last.click(); pg.wait_for_timeout(150); check(f'{size}: history can be tidied', pg.locator('.film').count() == a - 1)
         pg.locator('.list header .btn').click(); pg.fill('dialog input >> nth=0', 'Hardi'); pg.fill('dialog input >> nth=1', 'wrong'); pg.click('dialog .main'); pg.wait_for_selector('dialog [role=alert]'); shot('signin'); check(f'{size}: a wrong password is explained', 'وشەی نهێنی' in pg.inner_text('dialog [role=alert]'))
-        pg.fill('dialog input >> nth=1', 'secret-1'); pg.click('dialog .main'); pg.wait_for_selector('.who'); check(f'{size}: signing in works', 'Hardi' in pg.inner_text('.who')); shot('signed'); pg.locator('.who .btn').click(); pg.wait_for_timeout(200); check(f'{size}: signing out empties the lists', pg.locator('.film').count() == 0 and pg.locator('.who').count() == 0)
+        pg.fill('dialog input >> nth=1', 'secret-1'); pg.click('dialog .main'); pg.wait_for_selector('.who'); check(f'{size}: signing in works', 'Hardi' in pg.inner_text('.who')); shot('signed')
+        # Profile picture. The photo is stored sideways, as phones do; its red edge belongs on top.
+        pg.click('.who'); pg.set_input_files('dialog input[type=file]', str(out / 'no-picture.jpg')); pg.wait_for_selector('dialog [role=alert]'); pg.set_input_files('dialog input[type=file]', str(out / 'photo.jpg')); pg.wait_for_selector('dialog .face img'); pg.wait_for_timeout(200); shot('profile')
+        face = Image.open(io.BytesIO(base64.b64decode(pg.get_attribute('dialog .face img', 'src').split(',')[1]))); check(f'{size}: a picked photo becomes a small upright square', face.size == (288, 288) and face.getpixel((144, 6))[0] > 150 and face.getpixel((6, 200))[1] > 130, (face.size, face.getpixel((144, 6))))
+        check(f'{size}: and is shown in the menu', pg.locator('nav .face img').count() == 1 and pg.locator('dialog [role=alert]').count() == 0); pg.get_by_text('لابردنی وێنە').click(); pg.wait_for_timeout(300); check(f'{size}: it can be removed', pg.locator('.face img').count() == 0)
+        pg.locator('dialog .out').click(); pg.wait_for_timeout(300); check(f'{size}: signing out empties the lists', pg.locator('.film').count() == 0 and pg.locator('.who').count() == 0)
         check(f'{size}: no errors', not errors, errors)
         ctx.close()
     pg = b.new_page(viewport={'width': 1280, 'height': 800})

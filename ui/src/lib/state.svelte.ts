@@ -3,7 +3,7 @@ import { errorText } from './text';
 import type { AppInfo, Insets, Release, Section, Settings, ShieldStatus } from './types';
 import { library } from './library.svelte';
 
-export type View = 'home' | 'list' | 'search' | 'browser' | 'player' | 'subs' | 'settings';
+export type View = 'home' | 'list' | 'search' | 'browser' | 'player' | 'subs' | 'settings' | 'stats';
 
 class AppState {
   view = $state<View>('home');
@@ -51,11 +51,17 @@ class AppState {
     await library.load().catch(() => {});
     this.ready = true;
     library.sync();
-    const look = () => this.checkUpdate().catch(() => {});
+    // A phone keeps the app for days without starting it again, so coming back counts too.
+    let looked = 0;
+    const look = () => {
+      if (Date.now() - looked < 3600_000) return;
+      looked = Date.now();
+      this.checkUpdate().catch(() => (looked = 0));
+    };
     look();
-    setInterval(look, 6 * 3600_000);
+    setInterval(look, 3 * 3600_000);
     this.refreshSites();
-    for (const when of ['focus', 'online']) window.addEventListener(when, () => { this.refreshSites(); library.sync(); });
+    for (const when of ['focus', 'online']) window.addEventListener(when, () => { this.refreshSites(); library.sync(); look(); });
   }
 
   /** GitHub itself passes on changes about every five minutes. */

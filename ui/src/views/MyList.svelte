@@ -7,13 +7,15 @@
   import type { ListName } from '../lib/types';
   import Film from '../parts/Film.svelte';
   import Icon, { type IconName } from '../parts/Icon.svelte';
+  import Face from '../parts/Face.svelte';
+  import Profile from '../parts/Profile.svelte';
   import SignIn from '../parts/SignIn.svelte';
 
   let which = $state<ListName>('later');
   let address = $state('');
   let adding = $state(false);
-  let leaving = $state(false);
   let door: ReturnType<typeof SignIn>;
+  let me = $state<ReturnType<typeof Profile>>();
 
   const tabs = $derived<{ id: ListName; label: string; icon: IconName; films: typeof library.later; empty: string }[]>([
     { id: 'later', label: 'دواتر', icon: 'later', films: library.later, empty: 'ئەو فیلم و زنجیرانەی دەتەوێت دواتر سەیریان بکەیت، لێرە کۆ دەبنەوە. لە پەڕەی فیلمەکەدا «دواتر» دابگرە.' },
@@ -33,18 +35,13 @@
     } catch (f) { app.fail(f); }
     adding = false;
   }
-  async function leave() {
-    leaving = true;
-    try { await library.signOut(); app.say('لیستەکەت لە هەژمارەکەتدا پارێزراوە.'); } catch (e) { app.fail(e); }
-    leaving = false;
-  }
 </script>
 
 <div class="list scroll">
   <header>
-    <div><h1>لیستەکەم</h1><p><Icon name="clock" size={18} /> <bdi dir="rtl">کۆی کاتی سەیرکردن:</bdi> <b>{span(library.milliseconds)}</b></p></div>
+    <div><h1>لیستەکەم</h1><button class="time" onclick={() => (app.view = 'stats')}><Icon name="chart" size={18} /> <bdi dir="rtl">کۆی کاتی سەیرکردن:</bdi> <b>{span(library.milliseconds)}</b></button></div>
     {#if library.account}
-      <div class="who"><Icon name="user" /><b dir="auto">{library.account}</b><button class="btn" onclick={leave} disabled={leaving}>چوونە دەرەوە</button></div>
+      <button class="who" onclick={() => me?.open()} aria-label="پڕۆفایلی {library.account}"><Face size={50} /><span><b dir="auto">{library.account}</b><small>پڕۆفایل</small></span></button>
     {:else if app.shared}
       <button class="btn main" onclick={() => door.open()}><Icon name="user" size={20} /> چوونە ژوورەوە</button>
     {/if}
@@ -73,14 +70,20 @@
   {/if}
 </div>
 <SignIn bind:this={door} />
+{#if library.account}<Profile bind:this={me} />{/if}
 
 <style>
   .list { height: 100%; padding: calc(var(--safe-top) + 1.75rem) clamp(1rem, 2.4vw, 2rem) 3rem; display: flex; flex-direction: column; gap: 1.2rem; }
   .list > * { flex: none; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-  header p { display: flex; align-items: center; gap: 0.4rem; color: var(--muted); }
-  header p b { color: var(--ink); font-weight: 600; }
-  .who { display: flex; align-items: center; gap: 0.6rem; }
+  .time { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; min-height: 36px; color: var(--muted); text-align: start; }
+  .time:hover { color: var(--ink); }
+  .time b { color: var(--ink); font-weight: 600; }
+  .who { display: flex; align-items: center; gap: 0.7rem; padding: 0.35rem; padding-inline-end: 1.1rem; border-radius: 32px; background: var(--card); text-align: start; }
+  .who:hover { background: var(--card-2); }
+  .who span { min-width: 0; }
+  .who b { display: block; max-width: 11rem; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who small { display: block; color: var(--muted); font-size: 0.85rem; line-height: 1.3; }
   .tabs { display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; }
   .tabs button { display: flex; align-items: center; gap: 0.5rem; min-height: 46px; padding: 0 1.1rem; border-radius: 14px; background: var(--card); color: var(--muted); font-weight: 600; white-space: nowrap; }
   .tabs button:hover { color: var(--ink); }

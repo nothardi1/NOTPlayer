@@ -15,7 +15,7 @@ export interface Title { key: string; name: string; url: string; image: string; 
 /** A title in someone's lists. The last three are times, 0 where it is not in that list. */
 export interface Entry extends Omit<Title, 'season' | 'episode'> { season?: number; episode?: number; position: number; duration: number; played: number; watched: number; later: number }
 export type ListName = 'watched' | 'later' | 'played';
-export interface Library { entries: Entry[]; milliseconds: number; account: string | null }
+export interface Library { entries: Entry[]; milliseconds: number; account: string | null; /** The profile picture, ready to show. */ picture: string | null }
 export interface SearchAnswer { page: string; found: Title[] }
 export interface ShieldStatus { enabled: boolean; blocked: number; rulesReady: boolean; updated: number | null }
 export interface Found { fileId: number; title: string; release: string; language: string; downloads: number }

@@ -6,7 +6,7 @@ pop-ups stopped, full screen, and that web pages cannot reach the app.
 
     python tests/device.py windows|android
 """
-import base64, functools, http.server, io, json, os, pathlib, re, subprocess, sys, threading, time, urllib.request
+import base64, functools, hashlib, http.server, io, json, os, pathlib, re, subprocess, sys, threading, time, urllib.request
 import websocket
 
 system = sys.argv[1]
@@ -83,6 +83,23 @@ def in_frame(match, code):
         return next((f for c in n.get('childFrames', []) if (f := find(c))), None)
     world = top.send('Page.createIsolatedWorld', frameId=find(top.send('Page.getFrameTree')['frameTree']), worldName='test')
     return top.js(code, world['executionContextId'])
+
+def adb(*what): return subprocess.run(['adb', *what], capture_output=True, text=True).stdout
+def seen():
+    """What Android itself shows: texts with their places."""
+    adb('shell', 'uiautomator', 'dump', '/sdcard/w.xml'); out = []
+    for n in re.findall(r'<node [^>]*>', adb('shell', 'cat', '/sdcard/w.xml')):
+        text = re.search(r' text="([^"]*)"', n)[1] or re.search(r' content-desc="([^"]*)"', n)[1]
+        if text: x, y, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()); out.append((text, (x + x2) // 2, (y + y2) // 2))
+    return out
+def tap(*words, seconds=25):
+    """Presses the first of these buttons that Android shows. Returns which."""
+    def find():
+        there = seen()
+        return next(((w, x, y) for w in words for t, x, y in there if t.lower() == w.lower()), None)
+    at = wait(find, seconds, 1)
+    if at: adb('shell', 'input', 'tap', str(at[1]), str(at[2])); time.sleep(1.5)
+    return at and at[0]
 
 def picture(name):
     from PIL import Image
@@ -189,6 +206,17 @@ def tests():
     time.sleep(0.7); js("void document.querySelector('.last').click()"); at = e.get('position', 0)
     on = wait(lambda: (v := (call('browser_status').get('ok') or {}).get('video')) and v['time'] >= at - 1000 and v, 25); check('and it goes on where it stopped', on and at > 9000, (at, call('browser_status')))
     js("void document.querySelector('.browser header .icon-btn').click()"); time.sleep(1); js("void document.querySelector('nav button:nth-child(2)').click()"); time.sleep(1.5); check('and it waits in the list', 'Night Train' in js("document.querySelector('.films').innerText")); picture('list')
+    js("void document.querySelector('nav button:nth-child(1)').click()"); time.sleep(1); js("void document.querySelector('.week').click()"); time.sleep(1.5)
+    check('and in the diagram of the week', wait(lambda: 'Night Train' in js("document.querySelector('.stats ol').innerText"), 6) and js("[...document.querySelectorAll('.columns button i')].some(i=>i.offsetHeight>5)"), js("document.querySelector('.stats').innerText")); picture('stats')
+    if system == 'android':
+        # What the profile picture needs: Android's own picker, and a photo from it that the page can read.
+        from PIL import Image
+        Image.new('RGB', (900, 1200), '#cc2222').save('/tmp/face-test.jpg'); adb('push', '/tmp/face-test.jpg', '/sdcard/Download/face-test.jpg'); adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Download/face-test.jpg'); time.sleep(2)
+        js("void (()=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const m=new Image();m.src=URL.createObjectURL(i.files[0]);await m.decode();window.gotFace=m.naturalWidth+'x'+m.naturalHeight};window.faceInput=i;i.click()})()"); time.sleep(4); picture('picker')
+        for _ in range(3):
+            if js("window.gotFace"): break
+            if not tap('face-test.jpg', seconds=6): tap('Show roots', 'Downloads', 'Recent', seconds=4)
+        check('a photo can be picked', wait(lambda: js("window.gotFace") == '900x1200', 8), seen())
     if info['ok']['offline']: check('offline translation is in this build', call('offline_status')['ok']['available'])
 def real_sites():
     """Opens real pages and reports pictures and icon fonts that did not load."""
@@ -255,8 +283,29 @@ def shared():
     app.js("document.querySelector('.cc').click()"); time.sleep(3)
     check('every line is translated', app.js("document.querySelector('.bar')?.getAttribute('aria-valuenow')") == '100', app.js("document.querySelector('.count')?.innerText")); check('nobody is asked for a key', not app.js("!!document.querySelector('.setup')"))
     print('     panel:', app.js("document.querySelector('aside')?.innerText")); picture('shared')
+def update_on_phone():
+    """Finds a newer version, installs it from inside the app, and opens it. try.yml builds both."""
+    global app
+    new = pathlib.Path('new.apk').read_bytes(); (site / 'NOTPlayer.apk').write_bytes(new)
+    (site / 'latest.json').write_text(json.dumps({'tag_name': 'v9.0.0', 'body': 'Newer', 'assets': [{'name': 'NOTPlayer.apk', 'size': len(new), 'digest': 'sha256:' + hashlib.sha256(new).hexdigest(), 'browser_download_url': 'http://127.0.0.1:8931/NOTPlayer.apk'}]}))
+    app = page('tauri.localhost', 60); before = call('app_info')['ok']['version']; s = call('settings_get')['ok']; call('settings_set', json.dumps({'settings': s | {'theme': 'light'}}))
+    app.js('location.reload()'); time.sleep(3)
+    shown = wait(lambda: app.js("(document.querySelector('.home aside')||{}).innerText"), 30); check('the new version is offered on the phone', shown and '9.0.0' in shown, shown); picture('offered')
+    check('at the top of the screen', app.js("document.querySelector('.home aside').getBoundingClientRect().bottom < innerHeight / 3"))
+    app.js("document.querySelector('.home aside .main').click()"); time.sleep(3); picture('downloaded')
+    said = tap('Settings', 'Update', 'Install', seconds=60); check('Android asks', said, seen()); picture('asked')
+    if said == 'Settings':
+        # Once per phone: the app has to be allowed to install.
+        check('the app can be allowed', tap('Allow from this source'), seen()); picture('allowed'); adb('shell', 'input', 'keyevent', '4'); time.sleep(2)
+        check('and then it goes on', tap('Update', 'Install', seconds=40), seen())
+    has = lambda: '9.0.0' in adb('shell', 'dumpsys', 'package', 'com.notplayer.app').split('versionName=')[1][:12]
+    check('the new version is installed over the old one', wait(has, 60, 2), seen()); picture('installed')
+    adb('shell', 'am', 'start', '-W', '-n', 'com.notplayer.app/.MainActivity'); time.sleep(8); adb('forward', 'tcp:9222', 'localabstract:webview_devtools_remote_' + adb('shell', 'pidof', 'com.notplayer.app').strip())
+    app = page('tauri.localhost', 60); wait(lambda: app.js("!!document.querySelector('.home')")); after = call('app_info')['ok']['version']; check('it opens', after == '9.0.0', after); print('     version:', before, '->', after)
+    check('with everything still there', call('settings_get')['ok']['theme'] == 'light'); check('and offers nothing more', not app.js("!!document.querySelector('.home aside')")); picture('updated')
 def update():
     """Presses the update button and waits for the new version to open by itself."""
+    if system == 'android': return update_on_phone()
     global app
     app = page('tauri.localhost', 60); before = call('app_info')['ok']['version']
     shown = wait(lambda: app.js("document.querySelector('.home aside')?.innerText"), 30); check('the new version is offered', shown, shown); picture('offered')
