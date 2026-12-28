@@ -322,6 +322,22 @@ fn account_picture(app: State<App>, data: Option<String>) -> Reply<Value> {
     Ok(library_view(&app))
 }
 
+/// Lets the viewer pick a photo with the phone's own picker, which returns it
+/// small enough already. On computers the interface does this by itself.
+#[tauri::command]
+async fn account_photo(handle: AppHandle) -> Reply<Option<String>> {
+    #[cfg(target_os = "android")]
+    {
+        let owner = handle.clone();
+        return Ok(aside(handle, move |_| browser::photo(&owner)).await??);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = handle;
+        Ok(None)
+    }
+}
+
 #[tauri::command]
 async fn account_sync(handle: AppHandle) -> Reply<Value> {
     aside(handle, move |app| sync_now(app).map(|_| library_view(app))).await?
@@ -688,7 +704,7 @@ pub fn run() {
             translate_start, translate_cancel,
             offline_status, offline_download, offline_remove, key_page, sites_list, translate_focus, browser_patch,
             library_get, library_play, library_days, library_mark, library_link, library_save, browser_about, browser_resume,
-            picture, search_site, account_in, account_out, account_sync, account_picture,
+            picture, search_site, account_in, account_out, account_sync, account_picture, account_photo,
         ])
         .build(tauri::generate_context!())
         .expect("NOTPlayer could not start")

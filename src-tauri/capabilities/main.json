@@ -48,6 +48,7 @@
     "allow-account-in",
     "allow-account-out",
     "allow-account-sync",
-    "allow-account-picture"
+    "allow-account-picture",
+    "allow-account-photo"
   ]
 }

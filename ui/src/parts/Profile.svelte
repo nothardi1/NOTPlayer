@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { asFailure } from '../lib/api';
+  import { api, asFailure } from '../lib/api';
   import { squareOf } from '../lib/face';
   import { library } from '../lib/library.svelte';
   import { app } from '../lib/state.svelte';
@@ -13,6 +13,14 @@
   let problem = $state('');
 
   export function open() { problem = ''; box.showModal(); }
+  function choose() { if (app.info.platform === 'android') fromPhone(); else file.click(); }
+  async function fromPhone() {
+    busy = true;
+    problem = '';
+    try { const data = await api.photo(); if (data) await library.setPicture(data); }
+    catch (e) { problem = errorText(asFailure(e).code); }
+    busy = false;
+  }
   async function pick(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const chosen = input.files?.[0];
@@ -35,11 +43,11 @@
 <dialog bind:this={box} aria-labelledby="me" onclick={(e) => e.target === box && box.close()}>
   <div class="all">
     <button class="icon-btn close" onclick={() => box.close()} aria-label="داخستن"><Icon name="close" /></button>
-    <button class="picture" onclick={() => file.click()} disabled={busy} aria-label="هەڵبژاردنی وێنەی پڕۆفایل"><Face size={132} /><span class="mark"><Icon name="camera" size={20} /></span></button>
+    <button class="picture" onclick={choose} disabled={busy} aria-label="هەڵبژاردنی وێنەی پڕۆفایل"><Face size={132} /><span class="mark"><Icon name="camera" size={20} /></span></button>
     <h2 id="me" dir="auto">{library.account}</h2>
     <input bind:this={file} type="file" accept="image/*" hidden onchange={pick} />
     <div class="line">
-      <button class="btn main" onclick={() => file.click()} disabled={busy}>{busy ? 'چاوەڕێ بکە…' : library.picture ? 'گۆڕینی وێنە' : 'هەڵبژاردنی وێنە'}</button>
+      <button class="btn main" onclick={choose} disabled={busy}>{busy ? 'چاوەڕێ بکە…' : library.picture ? 'گۆڕینی وێنە' : 'هەڵبژاردنی وێنە'}</button>
       {#if library.picture}<button class="btn" onclick={() => library.setPicture(null)} disabled={busy}><Icon name="trash" size={18} /> لابردنی وێنە</button>{/if}
     </div>
     {#if problem}<p role="alert">{problem}</p>{/if}

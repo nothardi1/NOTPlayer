@@ -103,6 +103,12 @@ impl<R: Runtime> AndroidBrowser<R> {
         self.call::<serde_json::Value>("install", serde_json::json!({ "path": path })).map(drop)
     }
 
+    /// Lets the viewer pick a photo. Returns a small square JPEG in base64, or nothing.
+    pub fn photo(&self) -> Result<Option<String>, String> {
+        let v: Value = self.call("photo", ())?;
+        Ok(v.value)
+    }
+
     /// Saves a text file to the phone's Downloads folder and returns its name.
     pub fn save_text(&self, name: &str, text: &str) -> Result<String, String> {
         let v: Value = self.call("save", serde_json::json!({ "name": name, "text": text }))?;

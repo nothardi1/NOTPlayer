@@ -10,7 +10,7 @@ fn main() {
         "translate_start", "translate_cancel",
         "offline_status", "offline_download", "offline_remove", "key_page", "sites_list", "translate_focus", "browser_patch",
         "library_get", "library_play", "library_days", "library_mark", "library_link", "library_save", "browser_about", "browser_resume",
-        "picture", "search_site", "account_in", "account_out", "account_sync", "account_picture",
+        "picture", "search_site", "account_in", "account_out", "account_sync", "account_picture", "account_photo",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("tauri build");
 }

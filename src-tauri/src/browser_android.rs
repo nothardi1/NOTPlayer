@@ -74,6 +74,9 @@ pub fn close(app: &AppHandle) -> Result<(), String> {
 pub fn eval(app: &AppHandle, script: &str) -> Result<String, String> {
     inner(app).eval(script)
 }
+pub fn photo(app: &AppHandle) -> Result<Option<String>, notplayer_core::Error> {
+    inner(app).photo().map_err(|_| notplayer_core::Error::Account("badPicture"))
+}
 pub fn save_text(app: &AppHandle, name: &str, text: &str) -> Result<String, String> {
     inner(app).save_text(name, text)
 }

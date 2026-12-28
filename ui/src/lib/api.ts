@@ -43,6 +43,8 @@ export const api = {
   searchSite: (url: string, hint: string, words: string, turn: number) => call<SearchAnswer>('search_site', { url, hint, words, turn }),
   signIn: (name: string, password: string) => call<Library>('account_in', { name, password }),
   signOut: () => call<Library>('account_out'),
+  /** The phone's own picker. Returns the photo as a small square JPEG in base64. */
+  photo: () => call<string | null>('account_photo'),
   setPicture: (data: string | null) => call<Library>('account_picture', { data }),
   sync: () => call<Library>('account_sync'),
 

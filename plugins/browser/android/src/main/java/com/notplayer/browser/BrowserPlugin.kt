@@ -12,7 +12,13 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageInstaller
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Paint
+import android.graphics.Rect
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -33,6 +39,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -40,6 +47,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -48,6 +56,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -331,6 +340,74 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
             discard(view)
             return true
         }
+    }
+
+    /**
+     * Asks for a photo and returns it as a small square JPEG in base64, or nothing if
+     * none was picked. The web view has a picker too, but on some versions of Android
+     * it cannot read what was picked, and it does not know HEIC.
+     */
+    @Command
+    fun photo(invoke: Invoke) {
+        try {
+            startActivityForResult(invoke, Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), "photoPicked")
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "no app for pictures")
+        }
+    }
+
+    @ActivityCallback
+    fun photoPicked(invoke: Invoke, result: ActivityResult) {
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+            invoke.resolve(JSObject())
+            return
+        }
+        Thread {
+            try {
+                val answer = JSObject()
+                answer.put("value", square(uri))
+                invoke.resolve(answer)
+            } catch (e: Throwable) {
+                Log.w("notplayer", "reading a photo", e)
+                invoke.reject("badPicture")
+            }
+        }.start()
+    }
+
+    private fun square(uri: Uri): String {
+        val side = 288
+        var turn = 0f
+        val photo: Bitmap = if (Build.VERSION.SDK_INT >= 28) {
+            // Turns the photo the way it was taken, and does not load more of it than needed.
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(activity.contentResolver, uri)) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSampleSize(maxOf(1, minOf(info.size.width, info.size.height) / (side * 2)))
+            }
+        } else {
+            val read = { activity.contentResolver.openInputStream(uri) ?: throw IllegalStateException("cannot be opened") }
+            val size = BitmapFactory.Options()
+            size.inJustDecodeBounds = true
+            read().use { BitmapFactory.decodeStream(it, null, size) }
+            val options = BitmapFactory.Options()
+            options.inSampleSize = maxOf(1, Integer.highestOneBit(maxOf(1, minOf(size.outWidth, size.outHeight) / (side * 2))))
+            turn = when (read().use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> 0f }
+            read().use { BitmapFactory.decodeStream(it, null, options) } ?: throw IllegalStateException("no picture")
+        }
+        val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(Color.WHITE)
+        canvas.rotate(turn, side / 2f, side / 2f)
+        val all = minOf(photo.width, photo.height)
+        val from = Rect((photo.width - all) / 2, (photo.height - all) / 2, (photo.width + all) / 2, (photo.height + all) / 2)
+        canvas.drawBitmap(photo, from, Rect(0, 0, side, side), Paint(Paint.FILTER_BITMAP_FLAG))
+        for (quality in listOf(86, 72, 55, 35)) {
+            val bytes = ByteArrayOutputStream()
+            out.compress(Bitmap.CompressFormat.JPEG, quality, bytes)
+            val text = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+            if (text.length <= 40_000) return text
+        }
+        throw IllegalStateException("too big")
     }
 
     private fun download(name: String, type: String, bytes: ByteArray): Boolean = try {

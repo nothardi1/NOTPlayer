@@ -216,13 +216,17 @@ def photo():
     global app
     app = page('tauri.localhost', 60); js = lambda c: app.js(c)
     from PIL import Image
-    Image.new('RGB', (900, 1200), '#cc2222').save('/tmp/face-test.jpg'); adb('push', '/tmp/face-test.jpg', '/sdcard/Download/face-test.jpg'); adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Download/face-test.jpg'); time.sleep(2)
-    js("void (()=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const f=i.files[0];window.faceFile=f?[f.name,f.type,f.size].join(' '):'no file';try{let b;for(let n=0;!b;n++){try{b=await new Response(f).arrayBuffer()}catch(e){if(n>2)throw e;window.faceFile+=' again';await new Promise(r=>setTimeout(r,500))}}const m=new Image();m.src=URL.createObjectURL(new Blob([b]));await m.decode();window.gotFace=m.naturalWidth+'x'+m.naturalHeight}catch(e){window.faceFile+=' '+e;const say=(n,p)=>p.then(r=>window.faceFile+=' | '+n+' ok '+(r.byteLength||r.width||r),e=>window.faceFile+=' | '+n+' '+e);window.faceFile+=' | '+f.lastModified;await say('buffer',new Response(f).arrayBuffer());await say('reader',new Promise((a,b)=>{const r=new FileReader();r.onload=()=>a(r.result.length);r.onerror=()=>b(r.error);r.readAsDataURL(f)}));await say('bitmap',createImageBitmap(f));await new Promise(r=>setTimeout(r,2500));await say('later',new Response(f).arrayBuffer())}};window.faceInput=i;i.click()})()"); time.sleep(4); picture('picker')
+    from PIL import ImageDraw; im = Image.new('RGB', (4000, 3000), (50, 190, 100)); ImageDraw.Draw(im).rectangle((0, 0, 900, 3000), fill=(200, 30, 30)); turn = Image.Exif(); turn[0x112] = 6; im.save('/tmp/face-test.jpg', exif=turn); adb('push', '/tmp/face-test.jpg', '/sdcard/Download/face-test.jpg'); adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Download/face-test.jpg'); time.sleep(2)
+    js("void window.__TAURI_INTERNALS__.invoke('account_photo').then(r=>window.gotFace=r||'none',e=>window.gotFace='failed '+JSON.stringify(e))"); time.sleep(4); picture('picker')
     for _ in range(3):
         if js("window.gotFace"): break
         if not tap('face-test.jpg…', 'Photo taken…', seconds=6): tap('Show roots', seconds=4); tap('Downloads', seconds=6)
         elif (left := next((t for t in seen() if t[0].startswith('face-test.jpg')), None)): adb('shell', 'input', 'tap', str(left[1]), str(left[2] - 150)); time.sleep(2)  # The name lies below the picture.
-    time.sleep(5); check('a photo can be picked', wait(lambda: js("window.gotFace") == '900x1200', 8), js("JSON.stringify([window.gotFace, window.faceFile, !!window.faceInput, window.faceInput&&faceInput.files.length])"))
+    got = wait(lambda: js("window.gotFace"), 10) or ''
+    try: im = Image.open(io.BytesIO(base64.b64decode(got))).convert('RGB')
+    except Exception: im = None
+    # Its top was the left side in the file, as with a phone held upright.
+    check('a photo can be picked, upright and small', im and im.size == (288, 288) and im.getpixel((144, 8))[0] > 150 and im.getpixel((144, 200))[1] > 130, (got[:200], im and im.size, seen()))
 def real_sites():
     """Opens real pages and reports pictures and icon fonts that did not load."""
     global app

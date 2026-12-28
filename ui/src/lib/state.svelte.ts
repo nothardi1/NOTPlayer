@@ -30,6 +30,7 @@ class AppState {
   #toastTimer = 0;
   #saveTimer = 0;
   #sitesAt = 0;
+  #sitesTimer = 0;
 
   async start() {
     on('shield', (s) => (this.shield = s));
@@ -70,7 +71,12 @@ class AppState {
     this.#sitesAt = Date.now();
     const list = await api.sites(true).catch(() => null);
     if (list) { this.sections = list.sections; this.shared = !!list.translator; }
-    else this.#sitesAt = 0;
+    else {
+      // As when a phone has just been switched on.
+      this.#sitesAt = 0;
+      clearTimeout(this.#sitesTimer);
+      this.#sitesTimer = window.setTimeout(() => this.refreshSites(), 10_000);
+    }
     this.noList = !list && !this.sections.length;
   }
 
