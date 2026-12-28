@@ -10,7 +10,7 @@ on:
         description: Run number of a finished Build
         required: true
       what:
-        description: Leave empty for the full check, or start, sites, search, update, replace, or shared
+        description: Leave empty for the full check, or start, photo, sites, search, update, replace, or shared
         default: ''
       old:
         description: For replace, run number of an older Build to start from

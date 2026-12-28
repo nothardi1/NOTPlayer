@@ -209,15 +209,19 @@ def tests():
     js("void document.querySelector('.list .time').click()"); time.sleep(1.5)
     check('and in the diagram of the week', wait(lambda: 'Night Train' in js("document.querySelector('.stats ol').innerText"), 6) and js("[...document.querySelectorAll('.columns button i')].some(i=>i.offsetHeight>5)"), js("document.querySelector('.stats').innerText")); picture('stats')
     if system == 'android':
-        # What the profile picture needs: Android's own picker, and a photo from it that the page can read.
-        from PIL import Image
-        Image.new('RGB', (900, 1200), '#cc2222').save('/tmp/face-test.jpg'); adb('push', '/tmp/face-test.jpg', '/sdcard/Download/face-test.jpg'); adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Download/face-test.jpg'); time.sleep(2)
-        js("void (()=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const m=new Image();m.src=URL.createObjectURL(i.files[0]);await m.decode();window.gotFace=m.naturalWidth+'x'+m.naturalHeight};window.faceInput=i;i.click()})()"); time.sleep(4); picture('picker')
-        for _ in range(3):
-            if js("window.gotFace"): break
-            if not tap('face-test.jpg', 'Photo taken…', seconds=6): tap('Show roots', seconds=4); tap('Downloads', seconds=6)
-        check('a photo can be picked', wait(lambda: js("window.gotFace") == '900x1200', 8), seen())
+        photo()
     if info['ok']['offline']: check('offline translation is in this build', call('offline_status')['ok']['available'])
+def photo():
+    """What the profile picture needs: Android's own picker, and a photo from it that the page can read."""
+    global app
+    app = page('tauri.localhost', 60); js = lambda c: app.js(c)
+    from PIL import Image
+    Image.new('RGB', (900, 1200), '#cc2222').save('/tmp/face-test.jpg'); adb('push', '/tmp/face-test.jpg', '/sdcard/Download/face-test.jpg'); adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Download/face-test.jpg'); time.sleep(2)
+    js("void (()=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const f=i.files[0];window.faceFile=f?[f.name,f.type,f.size].join(' '):'no file';try{const m=new Image();m.src=URL.createObjectURL(f);await m.decode();window.gotFace=m.naturalWidth+'x'+m.naturalHeight}catch(e){window.faceFile+=' '+e}};window.faceInput=i;i.click()})()"); time.sleep(4); picture('picker')
+    for _ in range(3):
+        if js("window.gotFace"): break
+        if not tap('face-test.jpg', 'Photo taken…', seconds=6): tap('Show roots', seconds=4); tap('Downloads', seconds=6)
+    check('a photo can be picked', wait(lambda: js("window.gotFace") == '900x1200', 8), js("JSON.stringify([window.gotFace, window.faceFile, !!window.faceInput, window.faceInput&&faceInput.files.length])"))
 def real_sites():
     """Opens real pages and reports pictures and icon fonts that did not load."""
     global app
@@ -328,7 +332,7 @@ def follow(before):
         app = page('tauri.localhost', 5); v = call('app_info')['ok']['version']; return v != before and v
     after = wait(newer, 150, 2); check('the app updated itself and opened again', after, f'{before} -> {after}'); print('     version:', before, '->', after)
     if after: time.sleep(2); check('and offers nothing more', not app.js("!!document.querySelector('.home aside')")); check('settings are kept', call('settings_get')['ok']['theme'] in ('dark', 'light')); picture('updated')
-try: {'sites': real_sites, 'update': update, 'replace': replace, 'shared': shared, 'search': real_search, 'probe': probe, 'start': start}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
+try: {'sites': real_sites, 'update': update, 'replace': replace, 'shared': shared, 'search': real_search, 'probe': probe, 'start': start, 'photo': photo}.get(sys.argv[2] if len(sys.argv) > 2 else '', tests)()
 except Exception as e:
     import traceback; traceback.print_exc(); check('test run finished', False, e)
     try: picture('error')
