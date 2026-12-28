@@ -17,7 +17,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Paint
-import android.graphics.Rect
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
@@ -399,8 +398,8 @@ class BrowserPlugin(first: Activity) : Plugin(first) {
         canvas.drawColor(Color.WHITE)
         canvas.rotate(turn, side / 2f, side / 2f)
         val all = minOf(photo.width, photo.height)
-        val from = Rect((photo.width - all) / 2, (photo.height - all) / 2, (photo.width + all) / 2, (photo.height + all) / 2)
-        canvas.drawBitmap(photo, from, Rect(0, 0, side, side), Paint(Paint.FILTER_BITMAP_FLAG))
+        val from = android.graphics.Rect((photo.width - all) / 2, (photo.height - all) / 2, (photo.width + all) / 2, (photo.height + all) / 2)
+        canvas.drawBitmap(photo, from, android.graphics.Rect(0, 0, side, side), Paint(Paint.FILTER_BITMAP_FLAG))
         for (quality in listOf(86, 72, 55, 35)) {
             val bytes = ByteArrayOutputStream()
             out.compress(Bitmap.CompressFormat.JPEG, quality, bytes)
