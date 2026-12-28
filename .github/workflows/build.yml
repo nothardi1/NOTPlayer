@@ -67,6 +67,14 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "aarch64-linux-android,armv7-linux-androideabi" }
+      # Without this, each build loads everything again, and the servers refuse after a while.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('package-lock.json', 'plugins/browser/android/build.gradle.kts') }}
+          restore-keys: gradle-
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
       - run: npm ci

@@ -4,7 +4,8 @@ A Kurdish (Sorani) app for watching on Windows and Android, written in Rust with
 
 - **Browser without ads.** Opens any website inside the app. Ads, trackers and pop-ups are blocked by the engine from the Brave browser with the EasyList and uBlock Origin lists, which also handle many "turn off your ad blocker" messages.
 - **Kurdish subtitles on any page.** Finds the English subtitles a site loads, translates them to Sorani and draws them over the video.
-- **Lists.** The last film or episode is on top of the home screen and goes on where it stopped. Films can be marked as watched or kept for later, with name, episode and picture found from the page or a pasted link. The app also counts the total watching time.
+- **Lists.** The last film or episode is on top of the home screen and goes on where it stopped. Films can be marked as watched or kept for later, with name, episode and picture found from the page or a pasted link.
+- **Watching time.** A diagram of each week, month and year, with the films and series of each day.
 - **One search for all sites of the list.** Uses each site's own search, if needed by typing into it in a hidden page, and shows the results together. Where that finds nothing, one press opens the site's search. If the app does not find a site's search by itself, enter its address on the admin page.
 - **Player** for your own video files, with the same subtitle tools.
 - **Subtitle editor.** Open SRT, VTT, ASS or ZIP, translate, correct, and save as SRT.
@@ -55,7 +56,7 @@ Then enter the server's address on the admin page and save.
 
 With `translate.php` as the server, the owner can hand out accounts in the section **هەژماری بەکارهێنەران** of the admin page. Someone who signs in has the same lists and watching time on all devices. Without an account, the lists stay on the device.
 
-- The server keeps names, scrambled passwords (bcrypt), and each account's lists in `notplayer-data/films.sqlite` next to `translate.php`. Whoever can open that file can read what people watched. The admin page shows only how many films a list has.
+- The server keeps names, scrambled passwords (bcrypt), and each account's lists, watching time and profile picture in `notplayer-data/films.sqlite` next to `translate.php`. Whoever can open that file can read what people watched. The admin page shows only how many films a list has.
 - Forgotten passwords are replaced by the owner on the admin page. That signs the person out everywhere.
 - The admin page proves to the server that it belongs to the owner through `data/admins.json`: a fingerprint that only someone with write access to this repository can put there. The GitHub key itself is never sent to the server.
 - The version for Cloudflare has no accounts.

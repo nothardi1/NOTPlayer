@@ -206,7 +206,7 @@ def tests():
     time.sleep(0.7); js("void document.querySelector('.last').click()"); at = e.get('position', 0)
     on = wait(lambda: (v := (call('browser_status').get('ok') or {}).get('video')) and v['time'] >= at - 1000 and v, 25); check('and it goes on where it stopped', on and at > 9000, (at, call('browser_status')))
     js("void document.querySelector('.browser header .icon-btn').click()"); time.sleep(1); js("void document.querySelector('nav button:nth-child(2)').click()"); time.sleep(1.5); check('and it waits in the list', 'Night Train' in js("document.querySelector('.films').innerText")); picture('list')
-    js("void document.querySelector('nav button:nth-child(1)').click()"); time.sleep(1); js("void document.querySelector('.week').click()"); time.sleep(1.5)
+    js("void document.querySelector('.list .time').click()"); time.sleep(1.5)
     check('and in the diagram of the week', wait(lambda: 'Night Train' in js("document.querySelector('.stats ol').innerText"), 6) and js("[...document.querySelectorAll('.columns button i')].some(i=>i.offsetHeight>5)"), js("document.querySelector('.stats').innerText")); picture('stats')
     if system == 'android':
         # What the profile picture needs: Android's own picker, and a photo from it that the page can read.
