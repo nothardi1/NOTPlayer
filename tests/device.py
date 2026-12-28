@@ -96,7 +96,7 @@ def tap(*words, seconds=25):
     """Presses the first of these buttons that Android shows. Returns which."""
     def find():
         there = seen()
-        return next(((w, x, y) for w in words for t, x, y in there if t.lower() == w.lower()), None)
+        return next(((w, x, y) for w in words for t, x, y in there if t.lower() == w.lower() or (w.endswith('…') and t.startswith(w[:-1]))), None)
     at = wait(find, seconds, 1)
     if at: adb('shell', 'input', 'tap', str(at[1]), str(at[2])); time.sleep(1.5)
     return at and at[0]
@@ -215,7 +215,7 @@ def tests():
         js("void (()=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const m=new Image();m.src=URL.createObjectURL(i.files[0]);await m.decode();window.gotFace=m.naturalWidth+'x'+m.naturalHeight};window.faceInput=i;i.click()})()"); time.sleep(4); picture('picker')
         for _ in range(3):
             if js("window.gotFace"): break
-            if not tap('face-test.jpg', seconds=6): tap('Show roots', 'Downloads', 'Recent', seconds=4)
+            if not tap('face-test.jpg', 'Photo taken…', seconds=6): tap('Show roots', seconds=4); tap('Downloads', seconds=6)
         check('a photo can be picked', wait(lambda: js("window.gotFace") == '900x1200', 8), seen())
     if info['ok']['offline']: check('offline translation is in this build', call('offline_status')['ok']['available'])
 def real_sites():
@@ -296,8 +296,11 @@ def update_on_phone():
     said = tap('Settings', 'Update', 'Install', seconds=60); check('Android asks', said, seen()); picture('asked')
     if said == 'Settings':
         # Once per phone: the app has to be allowed to install.
-        check('the app can be allowed', tap('Allow from this source'), seen()); picture('allowed'); adb('shell', 'input', 'keyevent', '4'); time.sleep(2)
-        check('and then it goes on', tap('Update', 'Install', seconds=40), seen())
+        check('the app can be allowed', tap('Allow from this source'), seen()); picture('allowed')
+        # Newer versions of Android go on by themselves, older ones after going back.
+        on = tap('Update', 'Install', seconds=8)
+        if not on: adb('shell', 'input', 'keyevent', '4'); time.sleep(2); on = tap('Update', 'Install', seconds=40)
+        check('and then it goes on', on, seen())
     has = lambda: '9.0.0' in adb('shell', 'dumpsys', 'package', 'com.notplayer.app').split('versionName=')[1][:12]
     check('the new version is installed over the old one', wait(has, 60, 2), seen()); picture('installed')
     adb('shell', 'am', 'start', '-W', '-n', 'com.notplayer.app/.MainActivity'); time.sleep(8); adb('forward', 'tcp:9222', 'localabstract:webview_devtools_remote_' + adb('shell', 'pidof', 'com.notplayer.app').strip())
